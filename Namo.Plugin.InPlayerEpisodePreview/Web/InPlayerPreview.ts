@@ -337,6 +337,9 @@ function viewShowEventHandler(): void {
     function loadVideoView(): void {
         logger.debug("Loading video view")
 
+        // New playback can bring a new play queue (e.g. "Shuffle")
+        programDataStore.invalidateGroupsCache()
+
         let previewButton: PreviewButtonTemplate | null = null
         let previewButtonLoading: boolean = false
 

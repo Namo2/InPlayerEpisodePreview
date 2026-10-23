@@ -12,5 +12,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<StartupService>();
         serviceCollection.AddSingleton<FolderPreviewService>();
+        serviceCollection.AddSingleton<PlayQueueService>();
     }
 }

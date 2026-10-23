@@ -43,6 +43,7 @@ public class InPlayerPreviewController : ControllerBase
     private readonly IMediaSourceManager _mediaSourceManager;
     private readonly IUserDataManager _userDataManager;
     private readonly FolderPreviewService _folderPreviewService;
+    private readonly PlayQueueService _playQueueService;
 
     private readonly PluginConfiguration _config;
 
@@ -68,14 +69,12 @@ public class InPlayerPreviewController : ControllerBase
     /// </summary>
     private const string IntroPreviewType = "Intro";
 
-    /// <summary>
-    /// Provider id the Local Intros plugin (and its forks) sets on its intro items.
-    /// </summary>
-    private const string PreRollProviderId = "prerolls.video";
+    private const string PlayQueueGroupName = "Play Queue";
 
-    // Intro plugins create their items outside any library, so these have no parent
-    private static bool IsPreRollIntro(BaseItem item)
-        => item.ProviderIds.ContainsKey(PreRollProviderId) || (item is Video && item.GetParent() is null);
+    /// <summary>
+    /// jellyfin-web loads at most 300 items by id (getItemsForPlayback).
+    /// </summary>
+    private const int MaxPlayRequestItems = 300;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="InPlayerPreviewController"/> class.
@@ -90,7 +89,8 @@ public class InPlayerPreviewController : ControllerBase
         IAuthorizationContext authorizationContext,
         IMediaSourceManager mediaSourceManager,
         IUserDataManager userDataManager,
-        FolderPreviewService folderPreviewService)
+        FolderPreviewService folderPreviewService,
+        PlayQueueService playQueueService)
     {
         _libraryManager = libraryManager;
         _logger = logger;
@@ -102,6 +102,7 @@ public class InPlayerPreviewController : ControllerBase
         _mediaSourceManager = mediaSourceManager;
         _userDataManager = userDataManager;
         _folderPreviewService = folderPreviewService;
+        _playQueueService = playQueueService;
 
         _config = InPlayerEpisodePreviewPlugin.Instance!.Configuration;
     }
@@ -141,11 +142,12 @@ public class InPlayerPreviewController : ControllerBase
     /// <param name="id"></param>
     /// <param name="ticks"></param>
     /// <param name="mediaSourceId">Alternate version to play. Server default version if empty.</param>
+    /// <param name="groupId">Group the item was started from. Starting from the play queue group keeps the queue.</param>
     /// <returns></returns>
     [HttpGet("Items/{id}/Play/{ticks}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> StartMedia([FromRoute] Guid id, [FromRoute] long ticks = 0, [FromQuery] string? mediaSourceId = null)
+    public async Task<ActionResult> StartMedia([FromRoute] Guid id, [FromRoute] long ticks = 0, [FromQuery] string? mediaSourceId = null, [FromQuery] Guid? groupId = null)
     {
         SessionInfo? session = await ResolveCurrentSessionAsync();
         if (session is null)
@@ -162,10 +164,26 @@ public class InPlayerPreviewController : ControllerBase
             return NotFound(message);
         }
 
+        Guid[] itemIds = [item.Id];
+        int? startIndex = null;
+        if (groupId is { } queueGroupId && _playQueueService.GetSnapshot(queueGroupId, session.UserId) is { } playQueue)
+        {
+            // Client queues additional parts itself
+            List<Guid> queueIds = [..playQueue.Entries.Where(e => e.Owner is null).Select(e => e.Item.Id)];
+            var itemIndex = queueIds.IndexOf(item.Id);
+            if (itemIndex >= 0)
+            {
+                var skip = Math.Max(0, Math.Min(itemIndex, queueIds.Count - MaxPlayRequestItems));
+                itemIds = [..queueIds.Skip(skip).Take(MaxPlayRequestItems)];
+                startIndex = itemIndex - skip;
+            }
+        }
+
         await _sessionManager.SendPlayCommand(session.Id, session.Id,
             new PlayRequest
             {
-                ItemIds = [item.Id],
+                ItemIds = itemIds,
+                StartIndex = startIndex,
                 StartPositionTicks = ticks,
                 PlayCommand = PlayCommand.PlayNow,
                 MediaSourceId = string.IsNullOrEmpty(mediaSourceId) ? null : mediaSourceId,
@@ -266,7 +284,7 @@ public class InPlayerPreviewController : ControllerBase
             return NotFound();
         }
 
-        if (IsPreRollIntro(item))
+        if (item.IsPreRollIntro())
             return Ok(IntroPreviewType);
 
         // If this item was navigated into from a Playlist/BoxSet details page,
@@ -295,7 +313,7 @@ public class InPlayerPreviewController : ControllerBase
     [HttpGet("Users/{userId}/{deviceId}/Items/{itemId}/PreviewData")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult GetItemPreviewData([FromRoute] Guid userId, [FromRoute] string deviceId, [FromRoute] Guid itemId)
+    public async Task<ActionResult> GetItemPreviewData([FromRoute] Guid userId, [FromRoute] string deviceId, [FromRoute] Guid itemId)
     {
         var user = _userManager.GetUserById(userId);
         if (user is null)
@@ -311,11 +329,33 @@ public class InPlayerPreviewController : ControllerBase
             return NotFound();
         }
 
-        if (SourceCollectionByDevice.TryGetValue($"{userId}:{deviceId}", out var sourceId)
+        var (preview, getPlayOrder) = GetDefaultPreviewData(user, deviceId, item);
+
+        // Queue in another order (e.g. from "Shuffle" or "Play All") replaces the default groups
+        var session = await ResolveCurrentSessionAsync();
+        if (session is null || _playQueueService.GetQueue(session, item, user) is not { } queue
+            || PlayQueueService.FollowsOrder(queue, getPlayOrder()))
+            return Ok(preview);
+
+        var snapshot = _playQueueService.Remember(session, user, _config.DisplayAdditionalVideoParts ? queue : [..queue.Where(e => e.Owner is null)]);
+        List<BaseItem> queueItems = [..snapshot.Entries.Select(e => e.Item)];
+        var queueStats = _folderPreviewService.GetWatchStats(queueItems, user);
+        var queueGroup = new PreviewGroup(snapshot.GroupId, PlayQueueGroupName, 0, queueStats.PlayedItemCount, queueStats.TotalItemCount, queueStats.PlayedRuntimeTicks, queueStats.TotalRuntimeTicks);
+        var activeQueueIndex = Math.Max(0, queueItems.FindIndex(i => i.Id == item.Id));
+        return Ok(new ItemPreviewDataResult(BaseItemKind.Playlist, PlayQueueGroupName, [queueGroup], snapshot.GroupId, activeQueueIndex));
+    }
+
+    /// <summary>
+    /// Returns the preview data without the play queue, and the order a client plays these groups in.
+    /// Order is built on call. Only needed if the session has a play queue.
+    /// </summary>
+    private (ItemPreviewDataResult Preview, Func<IEnumerable<Guid>> GetPlayOrder) GetDefaultPreviewData(User user, string deviceId, BaseItem item)
+    {
+        if (SourceCollectionByDevice.TryGetValue($"{user.Id}:{deviceId}", out var sourceId)
             && _libraryManager.GetItemById(sourceId) is Folder source and (Playlist or BoxSet))
         {
             var children = _folderPreviewService.GetCachedFolderChildren(source, user);
-            var memberIndex = children.FindIndex(c => c.Id == itemId);
+            var memberIndex = children.FindIndex(c => c.Id == item.Id);
 
             switch (memberIndex)
             {
@@ -323,16 +363,16 @@ public class InPlayerPreviewController : ControllerBase
                 {
                     var stats = _folderPreviewService.GetWatchStats(children, user);
                     var playlistGroup = new PreviewGroup(playlist.Id, playlist.Name, 0, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks);
-                    return Ok(new ItemPreviewDataResult(BaseItemKind.Playlist, playlist.Name, [playlistGroup], playlist.Id, memberIndex));
+                    return (new ItemPreviewDataResult(BaseItemKind.Playlist, playlist.Name, [playlistGroup], playlist.Id, memberIndex), () => children.Select(c => c.Id));
                 }
                 case >= 0 when source is BoxSet boxSet:
                 {
                     var stats = _folderPreviewService.GetWatchStats(children, user);
                     var boxSetGroup = new PreviewGroup(boxSet.Id, boxSet.Name, 0, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks);
-                    return Ok(new ItemPreviewDataResult(BaseItemKind.BoxSet, boxSet.Name, [boxSetGroup], boxSet.Id, memberIndex));
+                    return (new ItemPreviewDataResult(BaseItemKind.BoxSet, boxSet.Name, [boxSetGroup], boxSet.Id, memberIndex), () => children.Select(c => c.Id));
                 }
                 default:
-                    SourceCollectionByDevice.TryRemove($"{userId}:{deviceId}", out _);
+                    SourceCollectionByDevice.TryRemove($"{user.Id}:{deviceId}", out _);
                     break;
             }
         }
@@ -365,7 +405,11 @@ public class InPlayerPreviewController : ControllerBase
                 : [];
             var activeItemIndex = Math.Max(0, episodesInSeason.FindIndex(e => e.Id == episode.Id));
 
-            return Ok(new ItemPreviewDataResult(BaseItemKind.Episode, null, groups, seasonId, activeItemIndex));
+            // Clients queue episodes in series order. Specials can be placed within seasons.
+            return (new ItemPreviewDataResult(BaseItemKind.Episode, null, groups, seasonId, activeItemIndex),
+                () => _libraryManager.GetItemById(episode.SeriesId) is Series series
+                    ? series.GetEpisodes(user, new DtoOptions(false), false).Select(e => e.Id)
+                    : episodesInSeason.Select(e => e.Id));
         }
 
         var itemDto = _dtoService.GetBaseItemDtos([item], PreviewDtoOptions, user)[0];
@@ -378,7 +422,7 @@ public class InPlayerPreviewController : ControllerBase
                 _folderPreviewService.GetCachedFolderChildren(parentFolder, user).OfType<Video>().OrderBy(v => v.SortName), user);
             var activeVideoIndex = Math.Max(0, videosInFolder.FindIndex(v => v.Item.Id == item.Id));
 
-            return Ok(new ItemPreviewDataResult(BaseItemKind.Folder, null, groups, parentFolder.Id, activeVideoIndex));
+            return (new ItemPreviewDataResult(BaseItemKind.Folder, null, groups, parentFolder.Id, activeVideoIndex), () => videosInFolder.Select(v => v.Item.Id));
         }
 
         if (_config.DisplayMovieFolderSiblings && item is Movie
@@ -393,13 +437,13 @@ public class InPlayerPreviewController : ControllerBase
                 var activeVideoIndex = Math.Max(0, expandedVideos.FindIndex(v => v.Item.Id == item.Id));
                 var folderStats = _folderPreviewService.GetVideoWatchStats(videosInFolder, user);
                 var folderGroup = new PreviewGroup(movieFolder.Id, movieFolder.Name, 0, folderStats.PlayedItemCount, folderStats.TotalItemCount, folderStats.PlayedRuntimeTicks, folderStats.TotalRuntimeTicks);
-                return Ok(new ItemPreviewDataResult(BaseItemKind.Movie, null, [folderGroup], movieFolder.Id, activeVideoIndex));
+                return (new ItemPreviewDataResult(BaseItemKind.Movie, null, [folderGroup], movieFolder.Id, activeVideoIndex), () => expandedVideos.Select(v => v.Item.Id));
             }
         }
 
         var itemStats = _folderPreviewService.GetWatchStats([item], user);
         var itemGroup = new PreviewGroup(item.Id, null, 0, itemStats.PlayedItemCount, itemStats.TotalItemCount, itemStats.PlayedRuntimeTicks, itemStats.TotalRuntimeTicks);
-        return Ok(new ItemPreviewDataResult(itemDto.Type, null, [itemGroup], item.Id, 0));
+        return (new ItemPreviewDataResult(itemDto.Type, null, [itemGroup], item.Id, 0), () => [item.Id]);
     }
 
     /// <summary>
@@ -416,6 +460,13 @@ public class InPlayerPreviewController : ControllerBase
         {
             _logger.LogInformation("GetGroupItems: user {0} not found", userId);
             return NotFound();
+        }
+
+        if (_playQueueService.GetSnapshot(groupId, userId) is { } playQueue)
+        {
+            var queueDtos = playQueue.Entries.Skip(startIndex).Take(limit)
+                .Select(e => _dtoService.GetBaseItemDto(e.Item, PreviewDtoOptions, user, e.Owner));
+            return Ok(new GroupItemsResult([..queueDtos.Select(d => d.ToPreviewItemDto())], playQueue.Entries.Count));
         }
 
         var groupItem = _libraryManager.GetItemById(groupId);
@@ -476,6 +527,12 @@ public class InPlayerPreviewController : ControllerBase
         {
             _logger.LogInformation("GetGroupWatchedCount: user {0} not found", userId);
             return NotFound();
+        }
+
+        if (_playQueueService.GetSnapshot(groupId, userId) is { } playQueue)
+        {
+            var queueStats = _folderPreviewService.GetWatchStats(playQueue.Entries.Select(e => e.Item), user);
+            return Ok(new WatchedCountResult(queueStats.PlayedItemCount, queueStats.TotalItemCount, queueStats.PlayedRuntimeTicks, queueStats.TotalRuntimeTicks));
         }
 
         var groupItem = _libraryManager.GetItemById(groupId);

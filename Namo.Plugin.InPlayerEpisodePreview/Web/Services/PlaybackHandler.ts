@@ -5,12 +5,17 @@ import {ItemVersionsResult} from "../Models/PreviewData/ItemVersion";
 export class PlaybackHandler {
     constructor(private logger: Logger) { }
 
-    async play(itemId: string, startPositionTicks: number, mediaSourceId?: string): Promise<void | Response> {
+    // groupId: group the item is listed in. Play queue group keeps the queue.
+    async play(itemId: string, startPositionTicks: number, mediaSourceId?: string, groupId?: string): Promise<void | Response> {
         try {
+            const query: Record<string, string> = {}
+            if (mediaSourceId) query.mediaSourceId = mediaSourceId
+            if (groupId) query.groupId = groupId
+
             const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.PLAY_MEDIA}`
                 .replace('{itemId}', itemId)
                 .replace('{ticks}', startPositionTicks.toString()),
-                mediaSourceId ? { mediaSourceId } : undefined)
+                query)
 
             return await ApiClient.ajax({ type: 'GET', url })
         } catch (ex) {

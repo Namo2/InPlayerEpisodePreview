@@ -226,7 +226,7 @@ export class ListElementTemplate extends BaseTemplate {
                 return
             }
 
-            void this.playbackHandler.play(this.item.Id, this.item.UserData.PlaybackPositionTicks)
+            void this.playbackHandler.play(this.item.Id, this.item.UserData.PlaybackPositionTicks, undefined, this.programDataStore.activeGroupId)
             if (this.programDataStore.pluginSettings.AutoClosePreview)
                 document.getElementById('previewPopup')?.remove()
         }
@@ -293,7 +293,7 @@ export class ListElementTemplate extends BaseTemplate {
         this.setPlayingVersion(version, positionTicks)
         this.showVersion(version.Id)
 
-        void this.playbackHandler.play(this.item.Id, positionTicks, version.Id)
+        void this.playbackHandler.play(this.item.Id, positionTicks, version.Id, this.programDataStore.activeGroupId)
         if (this.programDataStore.pluginSettings.AutoClosePreview)
             document.getElementById('previewPopup')?.remove()
     }

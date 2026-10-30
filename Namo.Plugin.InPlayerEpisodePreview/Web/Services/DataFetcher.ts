@@ -87,31 +87,45 @@ export function togglePlayedStateLocally(programDataStore: ProgramDataStore, ite
 
 export class DataFetcher {
     constructor(private programDataStore: ProgramDataStore) {
-        Events.on(ApiClient, 'message', (_event, message: WebSocketMessage): void => {
-            if (message.MessageType !== 'UserDataChanged') return
-            if (message.Data.UserId !== ApiClient.getCurrentUserId()) return
+        // jellyfin-web 12 no longer fires 'message'. Only 12 has subscribe.
+        if (ApiClient.subscribe)
+            ApiClient.subscribe(['UserDataChanged'], (message: WebSocketMessage): void => this.onMessage(message))
+        else
+            Events.on(ApiClient, 'message', (_event, message: WebSocketMessage): void => this.onMessage(message))
+    }
 
-            const userDataList: UserDataChangedEntry[] = message.Data.UserDataList ?? []
-            for (const userData of userDataList) {
-                const item: PreviewItem = this.programDataStore.getItemById(userData.ItemId)
-                if (!item) continue
+    private onMessage(message: WebSocketMessage): void {
+        if (message.MessageType !== 'UserDataChanged') return
+        if (message.Data.UserId !== ApiClient.getCurrentUserId()) return
 
-                const wasPlayed = item.UserData.Played
-                const oldPlaybackPositionTicks = item.UserData.PlaybackPositionTicks
-                this.programDataStore.updateItem({
-                    ...item,
-                    UserData: {
-                        ...item.UserData,
-                        Played: userData.Played,
-                        IsFavorite: userData.IsFavorite,
-                        PlaybackPositionTicks: userData.PlaybackPositionTicks,
-                        PlayedPercentage: userData.PlayedPercentage
-                    }
-                })
+        const userDataList: UserDataChangedEntry[] = message.Data.UserDataList ?? []
+        for (const userData of userDataList) {
+            const item: PreviewItem = this.programDataStore.getItemById(userData.ItemId)
+            if (!item) continue
 
-                updateBlurDom(this.programDataStore, userData.ItemId, userData.Played)
-                adjustWatchedCount(this.programDataStore, item, wasPlayed, userData.Played, oldPlaybackPositionTicks, userData.PlaybackPositionTicks)
-            }
-        })
+            const wasPlayed = item.UserData.Played
+            const oldPlaybackPositionTicks = item.UserData.PlaybackPositionTicks
+            // Video element owns the position of the playing item. Server sends 0 once the item counts as played.
+            const isPlaying = this.isPlaying(userData.ItemId)
+            const playbackPositionTicks = isPlaying ? oldPlaybackPositionTicks : userData.PlaybackPositionTicks
+            this.programDataStore.updateItem({
+                ...item,
+                UserData: {
+                    ...item.UserData,
+                    Played: userData.Played,
+                    IsFavorite: userData.IsFavorite,
+                    PlaybackPositionTicks: playbackPositionTicks,
+                    PlayedPercentage: isPlaying ? item.UserData.PlayedPercentage : userData.PlayedPercentage
+                }
+            })
+
+            updateBlurDom(this.programDataStore, userData.ItemId, userData.Played)
+            adjustWatchedCount(this.programDataStore, item, wasPlayed, userData.Played, oldPlaybackPositionTicks, playbackPositionTicks)
+        }
+    }
+
+    private isPlaying(itemId: string): boolean {
+        const videoElement = document.querySelector<HTMLVideoElement>('video.htmlvideoplayer')
+        return itemId === this.programDataStore.activeMediaSourceId && !!videoElement && !videoElement.ended
     }
 }

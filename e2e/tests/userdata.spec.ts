@@ -43,10 +43,7 @@ test('played and favorite from another client show up live (UserDataChanged)', a
     await expect(page.locator(`#favoriteButton-${other}`)).toHaveAttribute('data-isfavorite', 'true')
 })
 
-test('watched count includes changes made after the season was listed', async ({ page, jf, server }) => {
-    test.fail(server === '12', 'Known bug on 12: GetWatchStats calls IUserDataManager.GetUserData on BaseItems from the plugin\'s '
-        + 'folder cache (5 min). 12 reads item.UserData of that instance (no user data cache any more), so it is stale.')
-
+test('watched count includes changes made after the season was listed', async ({ page, jf }) => {
     const playing = await jf.itemId(testShowEpisode(1, 4))
     await jf.play(page, playing)
     await openPreview(page)

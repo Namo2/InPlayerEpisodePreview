@@ -11,15 +11,37 @@ namespace Namo.Plugin.InPlayerEpisodePreview.Services;
 /// <summary>
 /// Caches folder children and builds PreviewGroups/played-counts for the folder-based grouping path (Playlists, BoxSets and plain video folders).
 /// </summary>
-public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManager userDataManager)
+public class FolderPreviewService
 {
     private static PluginConfiguration Config => InPlayerEpisodePreviewPlugin.Instance!.Configuration;
+
+    private readonly ILibraryManager _libraryManager;
+    private readonly IUserDataManager _userDataManager;
 
     private readonly ConcurrentDictionary<(Guid FolderId, Guid UserId), (DateTime CachedAt, List<BaseItem> Children)> _folderChildrenCache = new();
 
     private readonly ConcurrentDictionary<Guid, (DateTime CachedAt, List<Folder> Collections)> _collectionsCache = new();
 
     private static readonly TimeSpan FolderChildrenCacheTtl = TimeSpan.FromMinutes(5);
+
+    public FolderPreviewService(ILibraryManager libraryManager, IUserDataManager userDataManager)
+    {
+        _libraryManager = libraryManager;
+        _userDataManager = userDataManager;
+        _userDataManager.UserDataSaved += OnUserDataSaved;
+    }
+
+    /// <summary>
+    /// Drops cached children lists that hold the saved item, so that included userdata won't be stale on Jellyfin v12 servers
+    /// </summary>
+    private void OnUserDataSaved(object? sender, UserDataSaveEventArgs e)
+    {
+        foreach (var (key, cached) in _folderChildrenCache)
+        {
+            if (key.UserId == e.UserId && cached.Children.Any(c => c.Id == e.Item.Id))
+                _folderChildrenCache.TryRemove(key, out _);
+        }
+    }
 
     /// <summary>
     /// Counts how many of the given items are marked played for <paramref name="user"/>
@@ -37,7 +59,7 @@ public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManag
         foreach (var item in items)
         {
             totalCount++;
-            var userData = userDataManager.GetUserData(user, item);
+            var userData = _userDataManager.GetUserData(user, item);
             bool played = userData?.Played ?? false;
             if (played)
                 playedCount++;
@@ -126,7 +148,7 @@ public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManag
         if (_collectionsCache.TryGetValue(user.Id, out var cached) && DateTime.UtcNow - cached.CachedAt < FolderChildrenCacheTtl)
             return cached.Collections;
 
-        List<Folder> collections = [..libraryManager.QueryItems(new InternalItemsQuery(user)
+        List<Folder> collections = [.._libraryManager.QueryItems(new InternalItemsQuery(user)
         {
             IncludeItemTypes = [BaseItemKind.BoxSet, BaseItemKind.Playlist],
             Recursive = true
@@ -171,12 +193,28 @@ public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManag
         if (_folderChildrenCache.TryGetValue(key, out var cached) && DateTime.UtcNow - cached.CachedAt < FolderChildrenCacheTtl)
             return cached.Children;
         
-        List<BaseItem> children = [
+        List<BaseItem> children = WithCurrentInstances([
             .. folder
                 .GetChildren(user, true, new InternalItemsQuery(user))
                 .Where(c => Config.DisplayMissingEpisodes || c.LocationType != LocationType.Virtual)
-        ];
+        ]);
         _folderChildrenCache[key] = (DateTime.UtcNow, children);
         return children;
+    }
+
+    /// <summary>
+    /// Replaces non-folder items with new instances from the database.
+    /// Or else there can be stale data for Jellyfin v12 servers
+    /// </summary>
+    private List<BaseItem> WithCurrentInstances(List<BaseItem> items)
+    {
+        Guid[] ids = [..items.Where(i => !i.IsFolder).Select(i => i.Id).Distinct()];
+        if (ids.Length == 0)
+            return items;
+
+        var currentById = _libraryManager
+            .GetItemList(new InternalItemsQuery { ItemIds = ids })
+            .ToDictionary(i => i.Id);
+        return [..items.Select(i => currentById.GetValueOrDefault(i.Id, i))];
     }
 }

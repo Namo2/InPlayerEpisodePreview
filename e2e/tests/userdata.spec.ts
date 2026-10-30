@@ -25,10 +25,7 @@ test('played toggle on an entry marks it played and counts it', async ({ page, j
     await expect(titleCount(page)).toHaveText(watchedCount(before + 1))
 })
 
-test('played and favorite from another client show up live (UserDataChanged)', async ({ page, jf, server }) => {
-    test.fail(server === '12', 'Known bug on 12: DataFetcher listens on Events.on(ApiClient, "message"), '
-        + 'which jellyfin-web 12 no longer fires. Messages come through ApiClient.subscribe([types], handler) there.')
-
+test('played and favorite from another client show up live (UserDataChanged)', async ({ page, jf }) => {
     await jf.play(page, await jf.itemId(testShowEpisode(1, 4)))
     const other = await jf.itemId(testShowEpisode(1, 6))
     await openPreview(page)

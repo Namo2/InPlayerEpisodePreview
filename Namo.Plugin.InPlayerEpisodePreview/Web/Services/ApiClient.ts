@@ -9,6 +9,7 @@ declare global {
         getCurrentUserId(): string
         getItem(userId: string, itemId: string): Promise<{ Type?: string }>
         getUrl(name: string, params?: any, serverAddress?: string): string
+        subscribe?(messageTypes: string[], onMessage: (message: { MessageType: string, Data: any }) => void): () => void
     }
 
     const Events: {

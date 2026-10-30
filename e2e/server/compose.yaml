@@ -1,0 +1,39 @@
+# Start servers only via jf-use.sh. Only one server runs at a time.
+# Every service has its own profile, so a bare "docker compose up -d" starts nothing.
+
+name: jf-dev
+
+x-jellyfin: &jellyfin
+  user: "${JF_UID:-1000}:${JF_GID:-1000}"   # Set by jf-use.sh to the calling user. Config stays writable without sudo.
+  restart: unless-stopped
+
+services:
+  # No file-transformation here: tests the plugin's direct index.html write.
+  # index.html in the image is root-owned. A writable copy (jf-use.sh extracts it) is mounted over it.
+  jf-1010:
+    <<: *jellyfin
+    image: jellyfin/jellyfin:10.10.7
+    container_name: jf-1010
+    profiles: ["1010"]
+    ports: ["8710:8096"]
+    volumes:
+      - "./1010/config:/config"
+      - "./1010/cache:/cache"
+      - "./media:/media:ro"
+      - "./1010/index.html:/jellyfin/jellyfin-web/index.html"
+
+  jf-1011:
+    <<: *jellyfin
+    image: jellyfin/jellyfin:10.11.11
+    container_name: jf-1011
+    profiles: ["1011"]
+    ports: ["8711:8096"]
+    volumes: ["./1011/config:/config", "./1011/cache:/cache", "./media:/media:ro"]
+
+  jf-12:
+    <<: *jellyfin
+    image: jellyfin/jellyfin:12.4
+    container_name: jf-12
+    profiles: ["12"]
+    ports: ["8712:8096"]
+    volumes: ["./12/config:/config", "./12/cache:/cache", "./media:/media:ro"]

@@ -1,0 +1,88 @@
+import { expect, type Locator, type Page } from '@playwright/test'
+import { videoState } from './jellyfin'
+
+// The OSD hides after a few seconds without mouse movement.
+export async function showOsd(page: Page): Promise<void> {
+    await page.mouse.move(600, 300)
+    await page.mouse.move(620, 320)
+}
+
+/** Clicks the plugin's OSD button and returns the popup. */
+export async function openPreview(page: Page): Promise<Locator> {
+    const button = page.locator('[data-type="video-osd"]:not(.hide) #popupPreviewButton')
+    await showOsd(page)
+    await expect(button).toBeVisible()
+    await showOsd(page)
+    await button.click()
+    // #previewPopup is a zero-size wrapper, Playwright counts it as hidden. The dialog inside is what shows.
+    const popup = page.locator('#popupFocusContainer')
+    await expect(popup).toBeVisible()
+    return popup
+}
+
+/** For items the plugin must skip. Call once the plugin got its answer for the item's type. */
+export async function expectNoPreviewButton(page: Page): Promise<void> {
+    await showOsd(page)
+    await expect(page.locator('[data-type="video-osd"]:not(.hide) .btnUserRating')).toBeAttached()
+    // Negative check: the button would come right after the type answer. Give it a moment to show up.
+    await page.waitForTimeout(1000)
+    await expect(page.locator('#popupPreviewButton')).toHaveCount(0)
+}
+
+/**
+ * Opens an item's details page, for starting playback with jellyfin-web's own buttons.
+ * The plugin looks up the item's type on this route. A start before the answer doesn't count as coming from a collection.
+ */
+export async function openDetails(page: Page, itemId: string): Promise<void> {
+    await page.goto(`/web/#/details?id=${itemId}`)
+    await expect(page.locator('.btnPlay:visible').first()).toBeVisible()
+    await page.waitForLoadState('networkidle')
+}
+
+/** For playback started with jellyfin-web's own buttons. jf.play() waits by itself. */
+export async function expectPlaying(page: Page): Promise<void> {
+    await page.waitForURL(/\/video/)
+    await expect.poll(async () => (await videoState(page)).time, { message: 'video playing' }).toBeGreaterThan(0)
+}
+
+export const popupTitle = (page: Page): Locator => page.locator('#previewPopup .previewPopupTitle h1')
+
+/** Entries of the group list (title click). Click these, not the text span inside. */
+export const groupEntries = (page: Page): Locator => page.locator('#popupContentContainer .previewListItem')
+
+export const listEntries = (page: Page): Locator => page.locator('#popupContentContainer .previewListItem[data-id]')
+
+export const isSelected = (page: Page, itemId: string): Locator => page.locator(`#item-${itemId} .previewListItemContent.selectedListItem`)
+
+/** ▶ in the entry's title row. Disabled on the playing entry. */
+export const playButton = (page: Page, itemId: string): Locator => page.locator(`#playButton-${itemId}`)
+
+export const progressBar = (page: Page, itemId: string): Locator => page.locator(`#item-${itemId} .itemProgressBarForeground`)
+
+export const description = (page: Page, itemId: string): Locator => page.locator(`#item-${itemId} .previewItemDescription`)
+
+export const thumbnail = (page: Page, itemId: string): Locator => page.locator(`#previewItemImageCard-${itemId}`)
+
+export const titleCount = (page: Page): Locator =>
+    page.locator('#popupFocusContainer .previewPopupTitle .previewGroupWatchedCountText')
+
+/** Played items of a count in Count mode ("<played>/<total> watched"). */
+export async function playedCount(count: Locator, total: number): Promise<number> {
+    // ",,," until the count loaded.
+    await expect(count).toHaveText(new RegExp(`^\\d+/${total} watched$`))
+    return parseInt(await count.innerText())
+}
+
+/** Ids of the entries in the popup list, items or groups, in display order. */
+export async function listedIds(page: Page): Promise<string[]> {
+    const entries = listEntries(page)
+    await expect(entries.first()).toBeAttached()
+    return entries.evaluateAll(elements => elements.map(e => (e as HTMLElement).dataset.id!))
+}
+
+/** Scrolls the popup list to its end or start. The list loads more pages within 200 px of either end. */
+export async function scrollList(page: Page, to: 'end' | 'start'): Promise<void> {
+    await page.locator('#popupContentContainer').evaluate((list, to) => {
+        list.scrollTop = to === 'end' ? list.scrollHeight : 0
+    }, to)
+}

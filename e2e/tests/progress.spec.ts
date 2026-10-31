@@ -64,9 +64,6 @@ test('"Ends at" follows the position and the playback rate', async ({ page, jf }
 })
 
 test('ShowWatchProgress off: no bar, also not while playing', async ({ page, jf, pluginConfig }) => {
-    test.fail(true, 'Known bug: onVideoTimeUpdate (InPlayerPreview.ts) calls updateItemProgressDom without checking ShowWatchProgress, '
-        + 'so the first timeupdate after the popup opened adds the bar.')
-
     await pluginConfig.set({ ShowWatchProgress: false })
     const playing = await jf.itemId(flatShowEpisode(2, 1))
     await page.goto('/web/')

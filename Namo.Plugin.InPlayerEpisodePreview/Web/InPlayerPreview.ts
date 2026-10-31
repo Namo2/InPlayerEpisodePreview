@@ -187,15 +187,17 @@ function onVideoTimeUpdate(this: HTMLVideoElement): void {
         }
     }
     programDataStore.updateItem(updatedItem)
-    
+
     if (isPreviewingOtherVersion(itemId)) {
         const previewedItem = carryPositionOver({ ...updatedItem, RunTimeTicks: getSelectedVersionRunTimeTicks(itemId) ?? updatedItem.RunTimeTicks }, positionTicks)
-        updateItemProgressDom(itemId, previewedItem.UserData.PlayedPercentage)
+        updateItemProgressDom(programDataStore, itemId, previewedItem.UserData.PlayedPercentage)
         updateEndTimeDisplay(previewedItem)
     } else {
-        updateItemProgressDom(itemId, playedPercentage)
+        updateItemProgressDom(programDataStore, itemId, playedPercentage)
         updateEndTimeDisplay(updatedItem)
-        if (played !== item.UserData.Played) updateBlurDom(programDataStore, itemId, played)
+        
+        if (played !== item.UserData.Played) 
+            updateBlurDom(programDataStore, itemId, played)
     }
     adjustWatchedCount(programDataStore, item, item.UserData.Played, played, item.UserData.PlaybackPositionTicks, positionTicks)
 }

@@ -19,7 +19,10 @@ export const setItemOverlayActive = (itemId: string, isActive: boolean): void =>
 }
 
 // Updates or creates the progress bar of a rendered list item
-export const updateItemProgressDom = (itemId: string, percentage: number): void => {
+export const updateItemProgressDom = (programDataStore: ProgramDataStore, itemId: string, percentage: number): void => {
+    if (!programDataStore.pluginSettings.ShowWatchProgress) 
+        return
+
     const foreground = document.getElementById(`item-${itemId}`)?.querySelector<HTMLElement>('.itemProgressBarForeground')
     if (foreground) {
         foreground.style.width = `${percentage}%`
@@ -361,8 +364,7 @@ export class ListElementTemplate extends BaseTemplate {
             applyDescriptionReadMore(content)
         }
 
-        if (this.programDataStore.pluginSettings.ShowWatchProgress)
-            updateItemProgressDom(this.item.Id, displayItem.UserData.PlayedPercentage ?? 0)
+        updateItemProgressDom(this.programDataStore, this.item.Id, displayItem.UserData.PlayedPercentage ?? 0)
         updateBlurDom(this.programDataStore, this.item.Id, displayItem.UserData.Played)
         
         const quickActionsMatchVersion = !this.hasUserDataPerVersion || version.Id === this.item.Id

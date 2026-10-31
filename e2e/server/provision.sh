@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage: provision.sh 1010|1011|12
 # Sets up a server: wizard, user, API key, libraries, scan, BoxSet, playlist. Then saves a config snapshot (jf-reset.sh).
-# Safe to run again: existing parts are skipped. The server must run (jf-use.sh).
+# Safe to run again: starts from the last snapshot, existing parts are skipped. The server must run (jf-use.sh).
 # Writes credentials and ids to <v>/provision.json.
 # Endpoints and DTOs checked against jellyfin release-10.10.z, release-10.11.z and release-12.z.
 set -euo pipefail
@@ -15,6 +15,9 @@ case "$v" in
   *) echo "usage: $0 1010|1011|12" >&2; exit 1 ;;
 esac
 base="http://localhost:$port"
+
+# Played state from test runs must not reach the new snapshot.
+[ ! -f "snapshots/$v-config.tgz" ] || ./jf-reset.sh "$v"
 
 # Test-only credentials. The servers hold no real data. e2e/lib/jellyfin.ts uses the same values.
 user=dev
@@ -57,7 +60,8 @@ case "$v" in
         install_zip LocalIntros_5.0.0.0 https://repo.jellyfin.org/files/plugin/local-intros/local-intros_5.0.0.0.zip ;;
   1011) install_zip FileTransformation_3.0.2.0 "$ft/Release-10.11.11.zip"
         install_zip LocalIntros_4.0.0.0 https://repo.jellyfin.org/files/plugin/local-intros/local-intros_4.0.0.0.zip ;;
-  # 1010: no file-transformation, tests the direct index.html write. 3.x has no 10.10 build anyway.
+  # 1010: no file-transformation, tests the direct index.html write. file-transformation 3.x has no 10.10 build anyway.
+  1010) install_zip LocalIntros_3.0.0.0 https://repo.jellyfin.org/files/plugin/local-intros/local-intros_3.0.0.0.zip ;;
 esac
 # Plugins load at startup. Restart now, so they can be configured below.
 [ -z "$installed" ] || ./jf-use.sh "$v"

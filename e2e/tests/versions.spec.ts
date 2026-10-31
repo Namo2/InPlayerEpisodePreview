@@ -149,24 +149,24 @@ test('▶ on a collapsed entry without a saved position starts from the beginnin
     if (server === '12') expect((await jf.session(page)).PlayState?.MediaSourceId).toBe(movie)
 })
 
-test('ShowAlternateVersions off: ▶ still resumes the version, the bar uses its runtime', async ({ page, jf, pluginConfig, server }) => {
-    test.skip(server !== '12', 'Only Jellyfin v12 saves progress per version.')
-
+test('ShowAlternateVersions off: no select, ▶ resumes the version that holds the position, the bar uses its runtime', async ({ page, jf, pluginConfig, server }) => {
     await pluginConfig.set({ ShowAlternateVersions: false })
     const { movie, fourK } = await versionsWithoutProgress(page, jf)
-    await jf.setPosition(fourK, 40)
+    const [saved, runtimeSeconds] = server === '12' ? [fourK, 90] : [movie, 60]
+    await jf.setPosition(saved, 40)
 
     await listAfterOtherMovies(page, jf, movie)
+    await expect(page.locator(`#versionRow-${movie} select`)).toHaveCount(0)
     await playButton(page, movie).click()
     await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(movie)
     await expect.poll(async () => (await videoState(page)).time, { message: 'resumed position' }).toBeGreaterThanOrEqual(39)
-    expect((await jf.session(page)).PlayState?.MediaSourceId).toBe(fourK)
+    expect((await jf.session(page)).PlayState?.MediaSourceId).toBe(saved)
 
     await jf.command(page, 'Pause')
     await expect.poll(async () => (await videoState(page)).paused, { message: 'video paused' }).toBe(true)
     await openPreview(page)
-    // 90 s version. The 60 s runtime of the primary would give at least 65 %.
-    const percent = 100 * (await videoState(page)).time / 90
+    // Jellyfin v12 plays the 90 s version there. The 60 s runtime of the primary would give at least 65 %.
+    const percent = 100 * (await videoState(page)).time / runtimeSeconds
     const style = await progressBar(page, movie).getAttribute('style')
     const width = parseFloat(style!.match(/width:\s*([\d.]+)/)![1])
     expect(Math.abs(width - percent)).toBeLessThan(3)

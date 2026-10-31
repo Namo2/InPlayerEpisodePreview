@@ -13,7 +13,7 @@ export const test = base.extend<{ server: string, jf: Jellyfin, cinemaMode: bool
     provision: [async ({}, use, workerInfo) => use(await readProvision(workerInfo.project.use.baseURL!)), { scope: 'worker' }],
     jf: async ({ baseURL, provision }, use) => use(new Jellyfin(baseURL!, provision)),
     // jellyfin-web keeps cinema mode only in localStorage, default on. Off unless a test opts in (test.use({ cinemaMode: true })),
-    // else every play from the start gets a pre-roll intro first where Local Intros is set up (1011).
+    // else every play from the start gets a pre-roll intro first (Local Intros).
     page: async ({ page, jf, cinemaMode }, use) => {
         await page.addInitScript(([key, value]) => localStorage.setItem(key, value),
             [`${jf.provision.userId}-enableCinemaMode`, String(cinemaMode)])

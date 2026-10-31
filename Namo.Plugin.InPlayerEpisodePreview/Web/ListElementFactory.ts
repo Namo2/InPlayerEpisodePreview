@@ -12,32 +12,28 @@ import {activateSpinner, spinnerHtml} from "./Components/Spinner";
 import {updateWatchedCountDom} from "./Services/DataFetcher";
 import {Logger} from "./Services/Logger";
 
-// The backend returns Playlists/BoxSets and Folders in their own manual item/display order
-// sorting should only apply for season-based (Episode) groups, where it reflects actual episode order.
-const preserveBackendOrderTypes: Set<ItemType> = new Set([ItemType.Playlist, ItemType.BoxSet, ItemType.Folder, ItemType.Movie])
+// Backend sends items in display order, for seasons too: specials sit within them, so IndexNumber can't sort.
+// These types have no episode numbers of their own. They show the list position.
+const numberByPositionTypes: Set<ItemType> = new Set([ItemType.Playlist, ItemType.BoxSet, ItemType.Folder, ItemType.Movie])
 
 export class ListElementFactory {
     constructor(private playbackHandler: PlaybackHandler, private programDataStore: ProgramDataStore, private logger: Logger) { }
 
     public async createItemElements(items: PreviewItem[], parentDiv: HTMLElement, offset: number = 0): Promise<void> {
-        const preserveOrder = preserveBackendOrderTypes.has(this.programDataStore.type)
-        if (!preserveOrder)
-            items.sort((a, b) => a.IndexNumber - b.IndexNumber)
+        const numberByPosition = numberByPositionTypes.has(this.programDataStore.type)
 
         for (let i: number = 0; i < items.length; i++) {
             // For Playlists/BoxSets, show the actual list position instead of the IndexNumber from their season/episode.
-            const item = preserveOrder ? { ...items[i], IndexNumber: offset + i + 1, IndexNumberEnd: undefined } : items[i]
+            const item = numberByPosition ? { ...items[i], IndexNumber: offset + i + 1, IndexNumberEnd: undefined } : items[i]
             await this.renderItem(item, parentDiv, offset + i)
         }
     }
     
     public async prependItemElements(items: PreviewItem[], parentDiv: HTMLElement, offset: number): Promise<void> {
-        const preserveOrder = preserveBackendOrderTypes.has(this.programDataStore.type)
-        if (!preserveOrder)
-            items.sort((a, b) => a.IndexNumber - b.IndexNumber)
+        const numberByPosition = numberByPositionTypes.has(this.programDataStore.type)
 
         for (let i: number = items.length - 1; i >= 0; i--) {
-            const item = preserveOrder ? { ...items[i], IndexNumber: offset + i + 1, IndexNumberEnd: undefined } : items[i]
+            const item = numberByPosition ? { ...items[i], IndexNumber: offset + i + 1, IndexNumberEnd: undefined } : items[i]
             await this.renderItem(item, parentDiv, -1)
         }
     }

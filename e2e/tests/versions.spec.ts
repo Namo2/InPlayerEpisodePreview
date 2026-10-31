@@ -43,6 +43,24 @@ test('previewing another version: its runtime counts, playback stays', async ({ 
     for (const button of quickActions) await expect(button).toBeEnabled()
 })
 
+test('ShowWatchProgress off: no bar while previewing another version', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ ShowWatchProgress: false })
+    await page.goto('/web/')
+    const movie = await jf.itemId(versionMovie)
+    await jf.play(page, movie, { mediaSourceId: movie })
+    await openPreview(page)
+
+    const select = page.locator(`#versionRow-${movie} select`)
+    await expect(select).toBeEnabled()
+    const fourK = (await select.locator('option', { hasText: '4K' }).getAttribute('value'))!
+    await select.selectOption(fourK)
+
+    await jf.seek(page, 30)
+    // Negative check: the bar would come with the next timeupdate.
+    await page.waitForTimeout(1000)
+    await expect(progressBar(page, movie)).toHaveCount(0)
+})
+
 test('version switch on the playing item keeps the position', async ({ page, jf }, testInfo) => {
     await page.goto('/web/')
     const movie = await jf.itemId(versionMovie)

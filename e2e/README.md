@@ -2,8 +2,6 @@
 
 Playwright tests that run the plugin on real Jellyfin servers: 10.10.7, 10.11.11 and 12.4, each in Docker. Only one server runs at a time.
 
-Background and findings: [`docs/local-test-environment.md`](../docs/local-test-environment.md).
-
 Server argument in all commands: `1010`, `1011` or `12`. `12` is the day-to-day server. Start with that one.
 
 ## Requirements

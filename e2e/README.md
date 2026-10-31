@@ -123,6 +123,7 @@ JF_HOST=<server> npx playwright test --project=12
 |---|---|
 | `Login as dev on http://…:8712 failed` | Server stopped or not provisioned. Run `jf-use.sh` and `provision.sh` |
 | `No API key "e2e"`, `No BoxSet …`, `No Playlist …` | Provisioning was incomplete. Run `provision.sh` again, it skips finished parts |
+| `provision.sh sets up one intro` | Snapshot is older than the Local Intros setup. Run `provision.sh <server>` again |
 | `Plugin not active` | Run `e2e/deploy.sh <server>` |
 | `no snapshots/<server>-config.tgz` | Run `provision.sh <server>` |
 | `jf-<server> not answering` | See `docker logs jf-<server>`. A first start can take minutes on a slow machine |

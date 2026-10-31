@@ -4,13 +4,7 @@ import { collectionMovie, testShowEpisode } from '../lib/media'
 import { expectNoPreviewButton, expectPlaying, isSelected, listedIds, openDetails, openPreview, popupTitle } from '../lib/player'
 import { expect, test } from '../lib/test'
 
-const localIntros = '07d86795-01f2-4d22-b174-cdc6056c3e7c'
-
 test.use({ cinemaMode: true })
-
-test.beforeEach(async ({ jf }) => {
-    test.skip(!await jf.hasPlugin(localIntros), 'Local Intros is set up on 1011 and 12 only')
-})
 
 /** 10 s intro, then the item. The tests don't pause: they take a fraction of the 60 s clip. */
 const expectPlayingAfterIntro = (page: Page, jf: Jellyfin, itemId: string): Promise<void> =>

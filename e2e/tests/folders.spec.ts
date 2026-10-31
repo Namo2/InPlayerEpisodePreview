@@ -49,14 +49,16 @@ test('bare video at the library root: lists the videos next to it, playing one s
     await expect(isSelected(page, clip)).toBeAttached()
 })
 
-test('bare video at the library root: title names the library, title click lists the groups', async ({ page, jf }) => {
-    test.fail(true, 'Known bug: ActiveGroupId is the physical library folder (item.GetParent()), the groups are the user views '
-        + '(GetFolderGroups, parent\'s children). So activeGroup is undefined: empty title, and a title click throws on activeGroup.indexNumber and blanks the list.')
-
+test('bare video at the library root: title names the library, title click lists only that library', async ({ page, jf }, testInfo) => {
     await jf.play(page, await jf.itemId(homeVideo))
     await openPreview(page)
     await expect(popupTitle(page)).toHaveText('Home Videos')
 
     await page.locator('#previewPopup .previewPopupTitle').click()
-    await expect(groupEntries(page).filter({ hasText: 'Home Videos' })).toBeVisible()
+    await expect(groupEntries(page).locator('.actionSheetItemText')).toHaveText(['Home Videos'])
+    await page.screenshot({ path: testInfo.outputPath('library-root-groups.png') })
+
+    await groupEntries(page).click()
+    await expect(popupTitle(page)).toHaveText('Home Videos')
+    expect(await jf.names(await listedIds(page))).toEqual(['Clip 1', 'Clip 2'])
 })

@@ -3,7 +3,7 @@ import { versionMovie } from '../lib/media'
 import { openPreview, progressBar } from '../lib/player'
 import { expect, test } from '../lib/test'
 
-// 12 plays the most recently played version by default. So a test that needs one version asks for it.
+// A test that needs one version asks for it.
 // The primary's media source id is its item id.
 
 test('previewing another version: its runtime counts, playback stays', async ({ page, jf, server }, testInfo) => {
@@ -27,7 +27,7 @@ test('previewing another version: its runtime counts, playback stays', async ({ 
     await expect(switchButton).toBeEnabled()
     await page.screenshot({ path: testInfo.outputPath('version-preview.png') })
 
-    // Played state is per version on 12. These buttons act on the listed version.
+    // HasUserDataPerVersion is true on Jellyfin v12. These buttons act on the listed version.
     const quickActions = [page.locator(`#playStateButton-${movie}`), page.locator(`#favoriteButton-${movie}`)]
     for (const button of quickActions) {
         if (server === '12') await expect(button).toBeDisabled()

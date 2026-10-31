@@ -3,6 +3,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Session;
 using Namo.Plugin.InPlayerEpisodePreview.Helpers;
+using Namo.Plugin.InPlayerEpisodePreview.JellyfinVersionSpecific;
 
 namespace Namo.Plugin.InPlayerEpisodePreview.Services;
 
@@ -35,7 +36,7 @@ public class PlayQueueService(ILibraryManager libraryManager)
             return null;
 
         var itemsById = libraryManager
-            .GetItemList(new InternalItemsQuery { ItemIds = [..queue.Select(q => q.Id).Distinct()] })
+            .GetItemList(ItemQueryHelper.ByIdsWithOwnedItems([..queue.Select(q => q.Id).Distinct()]))
             .ToDictionary(i => i.Id);
 
         List<PlayQueueEntry> entries = [];

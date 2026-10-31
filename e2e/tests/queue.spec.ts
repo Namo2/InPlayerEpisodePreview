@@ -39,12 +39,7 @@ test('starting an entry from the "Play Queue" group keeps the queue', async ({ p
     expect(await jf.nowPlaying(page)).toBe(queue[3])
 })
 
-const ownedItemsBug = 'Known bug on 12: PlayQueueService.GetQueue loads the queue with GetItemList without IncludeOwnedItems. '
-    + '12 filters out items with an OwnerId then (BaseItemRepository), so additional parts are dropped. 10.x have no such filter.'
-
-test('additional parts: listed after their video in the "Play Queue" group', async ({ page, jf, server }) => {
-    test.fail(server === '12', ownedItemsBug)
-
+test('additional parts: listed after their video in the "Play Queue" group', async ({ page, jf }, testInfo) => {
     const [before, stacked, after] = await Promise.all([collectionMovie('A'), partMovie, collectionMovie('B')].map(p => jf.itemId(p)))
     const secondPart = await jf.additionalPart(stacked)
     await jf.play(page, [before, stacked, after])
@@ -54,6 +49,7 @@ test('additional parts: listed after their video in the "Play Queue" group', asy
     await openPreview(page)
     await expect(popupTitle(page)).toHaveText('Play Queue')
     expect(await listedIds(page)).toEqual([before, stacked, secondPart, after])
+    await page.screenshot({ path: testInfo.outputPath('play-queue-parts.png') })
 })
 
 test('DisplayAdditionalVideoParts off: "Play Queue" group without additional parts', async ({ page, jf, pluginConfig }) => {
@@ -97,9 +93,7 @@ test('movie with an additional part played alone: its parts are no "Play Queue"'
     expect(await listedIds(page)).toEqual([stacked])
 })
 
-test('second part of a movie playing: listed and selected', async ({ page, jf, server }) => {
-    test.fail(server === '12', ownedItemsBug)
-
+test('second part of a movie playing: listed and selected', async ({ page, jf }) => {
     const stacked = await jf.itemId(partMovie)
     const secondPart = await jf.additionalPart(stacked)
     await jf.play(page, stacked)

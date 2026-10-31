@@ -79,6 +79,8 @@ public class FolderPreviewService
         => GetWatchStats(ExpandAdditionalParts(videos, user).Select(v => (BaseItem)v.Item), user);
 
     /// <summary>
+    /// Returns the groups of a folder with videos: its subfolders, or else the folder and its siblings.
+    /// A library root has no siblings. Above it are the user views of all libraries, with other ids.
     /// </summary>
     public List<PreviewGroup> GetFolderGroups(Folder folder, User user)
     {
@@ -86,11 +88,13 @@ public class FolderPreviewService
         if (ownChildren.OfType<Folder>().Any())
             return BuildFolderGroups(ownChildren, folder.Id, user);
 
-        if (folder.GetParent() is Folder parent)
+        if (!folder.IsTopParent && folder.GetParent() is Folder parent)
             return BuildFolderGroups(GetCachedFolderChildren(parent, user), parent.Id, user);
 
+        // Physical library folder has the name of its path, not of the library.
+        var name = _libraryManager.GetCollectionFolders(folder).FirstOrDefault()?.Name ?? folder.Name;
         var stats = GetVideoWatchStats(ownChildren.OfType<Video>(), user);
-        return [new PreviewGroup(folder.Id, folder.Name, 0, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks)];
+        return [new PreviewGroup(folder.Id, name, 0, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks)];
     }
 
     /// <summary>

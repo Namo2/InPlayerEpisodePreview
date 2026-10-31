@@ -1,6 +1,7 @@
-import { videoState } from '../lib/jellyfin'
-import { versionMovie } from '../lib/media'
-import { openPreview, progressBar } from '../lib/player'
+import { type Page } from '@playwright/test'
+import { type Jellyfin, videoState } from '../lib/jellyfin'
+import { collectionMovie, versionMovie } from '../lib/media'
+import { openPreview, playButton, popupTitle, progressBar } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 // A test that needs one version asks for it.
@@ -101,4 +102,72 @@ test('previewing a shorter version than the playing one: position clamps to its 
 
     await select.selectOption(movie)
     await expect(progressBar(page, movie)).toHaveAttribute('style', /width:\s*100%/)
+})
+
+/** Ids of the movie and its 4K version. Unplaying the movie clears the progress of all versions. */
+async function versionsWithoutProgress(page: Page, jf: Jellyfin): Promise<{ movie: string, fourK: string }> {
+    await page.goto('/web/')
+    const movie = await jf.itemId(versionMovie)
+    const { Versions } = await jf.api<{ Versions: { Id: string, Name: string }[] }>('GET', `/InPlayerPreview/Users/${jf.provision.userId}/Items/${movie}/Versions`)
+    await jf.setPlayed(movie, false)
+    return { movie, fourK: Versions.find(v => v.Name === '4K')!.Id }
+}
+
+/** Later queue entry: the movie is listed collapsed. */
+async function listAfterOtherMovies(page: Page, jf: Jellyfin, movie: string): Promise<void> {
+    const others = await Promise.all([collectionMovie('A'), collectionMovie('B')].map(p => jf.itemId(p)))
+    await jf.play(page, [...others, movie])
+    await jf.next(page)
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+}
+
+// Jellyfin v12 saves progress on the played version, 10.x on the primary.
+test('▶ on a collapsed entry resumes at the saved position, on the version that holds it', async ({ page, jf, server }) => {
+    const { movie, fourK } = await versionsWithoutProgress(page, jf)
+    const saved = server === '12' ? fourK : movie
+    await jf.setPosition(saved, 40)
+
+    await listAfterOtherMovies(page, jf, movie)
+    await expect(page.locator(`#versionRow-${movie} select`), 'versions not loaded yet').toBeDisabled()
+    await playButton(page, movie).click()
+
+    await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(movie)
+    await expect.poll(async () => (await videoState(page)).time, { message: 'resumed position' }).toBeGreaterThanOrEqual(39)
+    if (server === '12') expect((await jf.session(page)).PlayState?.MediaSourceId).toBe(fourK)
+})
+
+test('▶ on a collapsed entry without a saved position starts from the beginning', async ({ page, jf, server }) => {
+    const { movie } = await versionsWithoutProgress(page, jf)
+
+    await listAfterOtherMovies(page, jf, movie)
+    await playButton(page, movie).click()
+
+    await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(movie)
+    await expect.poll(async () => (await videoState(page)).time, { message: 'video playing' }).toBeGreaterThan(0)
+    expect((await videoState(page)).time).toBeLessThan(30)
+    if (server === '12') expect((await jf.session(page)).PlayState?.MediaSourceId).toBe(movie)
+})
+
+test('ShowAlternateVersions off: ▶ still resumes the version, the bar uses its runtime', async ({ page, jf, pluginConfig, server }) => {
+    test.skip(server !== '12', 'Only Jellyfin v12 saves progress per version.')
+
+    await pluginConfig.set({ ShowAlternateVersions: false })
+    const { movie, fourK } = await versionsWithoutProgress(page, jf)
+    await jf.setPosition(fourK, 40)
+
+    await listAfterOtherMovies(page, jf, movie)
+    await playButton(page, movie).click()
+    await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(movie)
+    await expect.poll(async () => (await videoState(page)).time, { message: 'resumed position' }).toBeGreaterThanOrEqual(39)
+    expect((await jf.session(page)).PlayState?.MediaSourceId).toBe(fourK)
+
+    await jf.command(page, 'Pause')
+    await expect.poll(async () => (await videoState(page)).paused, { message: 'video paused' }).toBe(true)
+    await openPreview(page)
+    // 90 s version. The 60 s runtime of the primary would give at least 65 %.
+    const percent = 100 * (await videoState(page)).time / 90
+    const style = await progressBar(page, movie).getAttribute('style')
+    const width = parseFloat(style!.match(/width:\s*([\d.]+)/)![1])
+    expect(Math.abs(width - percent)).toBeLessThan(3)
 })

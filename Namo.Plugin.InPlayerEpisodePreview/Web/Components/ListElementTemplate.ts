@@ -222,10 +222,16 @@ export class ListElementTemplate extends BaseTemplate {
         renderedElement.querySelector('.previewItemDescription')
             ?.addEventListener('click', (e: MouseEvent) => e.stopPropagation())
 
-        const startPlayback = (e: MouseEvent): void => {
+        const startPlayback = async (e: MouseEvent): Promise<void> => {
             e.stopPropagation()
             if (this.versions.length) {
                 this.playSelectedVersion()
+                return
+            }
+
+            const resumeVersion = await this.getResumeVersion()
+            if (resumeVersion) {
+                this.startVersion(resumeVersion)
                 return
             }
 
@@ -280,10 +286,22 @@ export class ListElementTemplate extends BaseTemplate {
         this.showVersion(selectedVersion.Id)
     }
 
+    // Jellyfin v12 saves progress on the played version. The listed item knows only its own progress.
+    // Server lists a version with progress first, most recently played one.
+    private async getResumeVersion(): Promise<ItemVersion | undefined> {
+        if ((this.item.MediaSourceCount ?? 0) < 2) return undefined
+
+        const result = await this.playbackHandler.getVersions(this.item.Id)
+        const firstVersion = result?.Versions[0]
+        return result?.HasUserDataPerVersion && firstVersion?.Item.UserData.PlaybackPositionTicks ? firstVersion : undefined
+    }
+
     private playSelectedVersion(): void {
         const version = this.versions.find(v => v.Id === this.versionSelect.selectedVersionId)
-        if (!version) return
+        if (version) this.startVersion(version)
+    }
 
+    private startVersion(version: ItemVersion): void {
         const isPlaying = this.isPlaying
         if (isPlaying && version.Id === this.playingVersionId) return
 
@@ -304,7 +322,8 @@ export class ListElementTemplate extends BaseTemplate {
     // Stores runtime, progress and played state of the playing version on this item
     private setPlayingVersion(version: ItemVersion, positionTicks: number): void {
         this.playingVersionId = version.Id
-        this.versionSelect.setPlayingVersion(version.Id)
+        // Without loaded versions the select holds a placeholder, or doesn't exist.
+        if (this.versions.length) this.versionSelect.setPlayingVersion(version.Id)
 
         const item = this.programDataStore.getItemById(this.item.Id)
         if (!item) return

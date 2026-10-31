@@ -396,12 +396,9 @@ public class InPlayerPreviewController : ControllerBase
                     )
             ];
 
+            // Season children come in aired order. Specials sit within seasons, so no sort by IndexNumber.
             List<Episode> episodesInSeason = _libraryManager.GetItemById(seasonId) is Folder seasonFolder
-                ? [
-                    .._folderPreviewService.GetCachedFolderChildren(seasonFolder, user)
-                    .OfType<Episode>()
-                    .OrderBy(e => e.IndexNumber ?? 0)
-                ]
+                ? [.._folderPreviewService.GetCachedFolderChildren(seasonFolder, user).OfType<Episode>()]
                 : [];
             var activeItemIndex = Math.Max(0, episodesInSeason.FindIndex(e => e.Id == episode.Id));
 
@@ -478,9 +475,7 @@ public class InPlayerPreviewController : ControllerBase
 
         if (groupItem is Season seasonGroup)
         {
-            List<Episode> episodesInSeason = [.._folderPreviewService.GetCachedFolderChildren(seasonGroup, user)
-                .OfType<Episode>()
-                .OrderBy(e => e.IndexNumber ?? 0)];
+            List<Episode> episodesInSeason = [.._folderPreviewService.GetCachedFolderChildren(seasonGroup, user).OfType<Episode>()];
             List<Episode> page = [..episodesInSeason.Skip(startIndex).Take(limit)];
 
             var episodeDtos = _dtoService.GetBaseItemDtos([..page], PreviewDtoOptions, user);

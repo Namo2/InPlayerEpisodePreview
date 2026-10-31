@@ -93,13 +93,38 @@ test('long season: window around the end, earlier page loads, playing episode st
         Array.from({ length: 25 }, (_, i) => `Episode 1x${String(i + 1).padStart(2, '0')}`))
 })
 
-test('specials sit where they air (airsbefore), like in Jellyfin', async ({ page, jf }) => {
-    test.fail(true, 'Known bug: season lists sort by IndexNumber (InPlayerPreviewController.cs, PreviewData and GetGroupItems)')
+const seasonOneInAiredOrder = [
+    'Episode 1x01', 'Episode 1x02', 'Episode 1x03', 'Episode 0x01', 'Episode 1x04',
+    'Episode 1x05', 'Episode 1x06', 'Episode 1x07', 'Episode 1x08',
+]
 
-    await jf.play(page, await jf.itemId(testShowEpisode(1, 4)))
+test('specials sit where they air (airsbefore), like in Jellyfin', async ({ page, jf }, testInfo) => {
+    const playing = await jf.itemId(testShowEpisode(1, 4))
+    await jf.play(page, playing)
     await openPreview(page)
+    expect(await jf.names(await listedIds(page))).toEqual(seasonOneInAiredOrder)
+    await expect(isSelected(page, playing)).toBeAttached()
+    await page.screenshot({ path: testInfo.outputPath('season-1-special.png') })
+
+    await page.locator('#previewPopup .previewPopupTitle').click()
+    await groupEntries(page).filter({ hasText: 'Season 2' }).click()
+    await expect(popupTitle(page)).toHaveText('Season 2')
     expect(await jf.names(await listedIds(page))).toEqual([
-        'Episode 1x01', 'Episode 1x02', 'Episode 1x03', 'Episode 0x01', 'Episode 1x04',
-        'Episode 1x05', 'Episode 1x06', 'Episode 1x07', 'Episode 1x08',
+        'Episode 0x02', 'Episode 2x01', 'Episode 2x02', 'Episode 2x03', 'Episode 2x04', 'Episode 2x05',
     ])
+})
+
+test('specials keep their place across pages, playing episode selected', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ EpisodePageSize: 3 })
+    await page.goto('/web/')
+    const playing = await jf.itemId(testShowEpisode(1, 6))
+    await jf.play(page, playing)
+    await openPreview(page)
+    await expect(isSelected(page, playing)).toBeAttached()
+
+    // First window: pages 2 and 3. Page 1 gets prepended.
+    await scrollList(page, 'start')
+    await expect(listEntries(page)).toHaveCount(seasonOneInAiredOrder.length)
+    expect(await jf.names(await listedIds(page))).toEqual(seasonOneInAiredOrder)
+    await expect(isSelected(page, playing)).toBeAttached()
 })

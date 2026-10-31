@@ -51,10 +51,11 @@ install_zip() { # <plugin folder> <zip url>
   installed=1
 }
 ft=https://github.com/IAmParadox27/jellyfin-plugin-file-transformation/releases/download/3.0.2.0
+# Local Intros: with cinema mode on, every play from the start gets an intro first. The e2e fixture turns cinema mode off by default.
 case "$v" in
-  12)   install_zip FileTransformation_3.0.2.0 "$ft/Release-12.2.0.zip" ;;
+  12)   install_zip FileTransformation_3.0.2.0 "$ft/Release-12.2.0.zip"
+        install_zip LocalIntros_5.0.0.0 https://repo.jellyfin.org/files/plugin/local-intros/local-intros_5.0.0.0.zip ;;
   1011) install_zip FileTransformation_3.0.2.0 "$ft/Release-10.11.11.zip"
-        # Only here: with cinema mode on, every play from the start gets an intro first. The e2e fixture turns cinema mode off by default.
         install_zip LocalIntros_4.0.0.0 https://repo.jellyfin.org/files/plugin/local-intros/local-intros_4.0.0.0.zip ;;
   # 1010: no file-transformation, tests the direct index.html write. 3.x has no 10.10 build anyway.
 esac

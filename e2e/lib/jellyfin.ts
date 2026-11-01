@@ -282,6 +282,13 @@ export class Jellyfin {
         await expect.poll(async () => (await videoState(page)).paused, { message: 'video paused' }).toBe(true)
     }
 
+    /** Forgets the collection or playlist the plugin recorded as source for this page's device. */
+    async clearSourceCollection(page: Page, userId: string): Promise<void> {
+        await page.waitForFunction(() => (window as any).ApiClient?.getCurrentUserId())
+        const deviceId: string = await page.evaluate(() => (window as any).ApiClient.deviceId())
+        await this.api('GET', `/InPlayerPreview/Users/${userId}/${encodeURIComponent(deviceId)}/SourceCollection/00000000-0000-0000-0000-000000000000`)
+    }
+
     async nowPlaying(page: Page): Promise<string | undefined> {
         return (await this.session(page)).NowPlayingItem?.Id
     }

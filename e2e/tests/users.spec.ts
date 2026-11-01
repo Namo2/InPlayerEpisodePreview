@@ -1,7 +1,7 @@
 import { type Page } from '@playwright/test'
-import { authFile, type Jellyfin, type UserClient } from '../lib/jellyfin'
-import { collectionMovie, flatShowEpisode, longShowEpisode, sharedMovie, testShowEpisode } from '../lib/media'
-import { expectNoScriptRan, expectPlaying, groupEntries, logInThroughUi, openDetails, openPreview, popupTitle, scriptName, thumbnail } from '../lib/player'
+import { authFile, type Jellyfin, type UserClient, videoState } from '../lib/jellyfin'
+import { collectionMovie, flatShowEpisode, homeVideo, longShowEpisode, partMovie, sharedMovie, testShowEpisode, versionMovie } from '../lib/media'
+import { expectNoPreviewButton, expectNoScriptRan, expectPlaying, groupEntries, isSelected, listedIds, logInThroughUi, openDetails, openPreview, playButton, popupTitle, scriptName, thumbnail } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 // Three users: dev (admin), viewer (all libraries), restricted (only Movies). Password = name.
@@ -121,6 +121,16 @@ test.describe("another user's private playlist", () => {
             expect(refused).toContain(await viewer.status(`${base}/Users/${viewer.userId}/Groups/${jf.provision.privatePlaylistId}/${endpoint}`))
         })
     }
+
+    test('recorded as source collection by another user: not used', async ({ jf, asUser }) => {
+        const viewer = await asUser('viewer')
+        const movie = await jf.itemId(collectionMovie('A'))
+        await viewer.api('GET', `${base}/Users/${viewer.userId}/${device}/SourceCollection/${jf.provision.privatePlaylistId}`)
+
+        expect(await viewer.api('GET', `${base}/Users/${viewer.userId}/${device}/Items/${movie}/PreviewItemType`)).toBe('Movie')
+        const { Groups } = await viewer.api<{ Groups: { GroupName: string | null }[] }>('GET', `${base}/Users/${viewer.userId}/${device}/Items/${movie}/PreviewData`)
+        expect(Groups.map(g => g.GroupName)).not.toContain('Private Test Playlist')
+    })
 })
 
 test('restricted user: groups hold only the members they can see, count matches', async ({ jf, asUser }) => {
@@ -256,5 +266,174 @@ test.describe('as a non-admin in the browser', () => {
         } finally {
             await jf.api('DELETE', `/Items/${playlistId}`)
         }
+    })
+
+    test('seasons: playing one listed, others switchable, also specials', async ({ page, jf }) => {
+        const playing = await jf.itemId(testShowEpisode(2, 2))
+        await page.goto('/web/')
+        await jf.play(page, playing)
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Season 2')
+        await expect(isSelected(page, playing)).toBeAttached()
+
+        await page.locator(titleBar).click()
+        await expect(groupEntries(page).locator('.actionSheetItemText')).toHaveText(['Specials', 'Season 1', 'Season 2'])
+        await groupEntries(page).filter({ hasText: 'Specials' }).click()
+        await expect(popupTitle(page)).toHaveText('Specials')
+        expect(await jf.names(await listedIds(page))).toEqual(['Episode 0x01', 'Episode 0x02'])
+    })
+
+    // These seasons have no path.
+    test('show without season folders: seasons switchable', async ({ page, jf }) => {
+        await page.goto('/web/')
+        await jf.play(page, await jf.itemId(flatShowEpisode(2, 2)))
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Season 2')
+
+        await page.locator(titleBar).click()
+        await groupEntries(page).filter({ hasText: 'Season 1' }).click()
+        await expect(popupTitle(page)).toHaveText('Season 1')
+        expect(await jf.names(await listedIds(page))).toEqual(['Episode 1x01', 'Episode 1x02', 'Episode 1x03', 'Episode 1x04'])
+    })
+
+    // The group is the library's physical folder.
+    test('bare video at the library root: lists the videos next to it', async ({ page, jf }) => {
+        const clip = await jf.itemId(homeVideo)
+        await page.goto('/web/')
+        await jf.play(page, clip)
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Home Videos')
+        expect(await jf.names(await listedIds(page))).toEqual(['Clip 1', 'Clip 2'])
+        await expect(isSelected(page, clip)).toBeAttached()
+    })
+
+    test('started from a playlist page: the playlist with all entries', async ({ page, jf }) => {
+        await openDetails(page, jf.provision.playlistId)
+        await page.locator('.btnPlay:visible').click()
+        await expectPlaying(page)
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+        expect(await jf.names(await listedIds(page))).toEqual(['Collection Movie C', 'Episode 1x02', 'Episode 2x01', 'Clip 1'])
+    })
+})
+
+// Same items a user without library limits would get. All of these are in the one library this user can see.
+test.describe('as a restricted user in the browser', () => {
+    test.use({ storageState: async ({ server }, use) => use(authFile(server, 'restricted')) })
+
+    test('started from a playlist page: only the entries they can see', async ({ page, jf }) => {
+        const movie = await jf.itemId(collectionMovie('C'))
+        await openDetails(page, jf.provision.playlistId)
+        await page.locator('.btnPlay:visible').click()
+        await expectPlaying(page)
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+        expect(await listedIds(page)).toEqual([movie])
+        await expect(isSelected(page, movie)).toBeAttached()
+    })
+
+    // No access to the Collections library: Jellyfin's own collection list is empty for this user, too.
+    test('containing groups: public playlist yes, collection no, switching lists only what they can see', async ({ page, jf }) => {
+        const movie = await jf.itemId(collectionMovie('C'))
+        await page.goto('/web/')
+        // Test before started from the playlist. On 10.10 the home page doesn't clear that (known bug, webui.spec.ts).
+        await jf.clearSourceCollection(page, jf.provision.userIds.restricted)
+        await jf.play(page, movie)
+        await openPreview(page)
+        await page.locator(titleBar).click()
+        await expect(groupEntries(page)).toHaveCount(2)
+        expect(await groupNames(page)).toEqual(['Plugin Test Playlist', 'Search Collections/Playlists'])
+
+        await groupEntries(page).filter({ hasText: 'Plugin Test Playlist' }).click()
+        await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+        expect(await listedIds(page)).toEqual([movie])
+    })
+
+    test('DisplayMovieFolderSiblings on: the folder is the group', async ({ page, jf, pluginConfig }) => {
+        await pluginConfig.set({ DisplayMovieFolderSiblings: true })
+        await page.goto('/web/')
+        await jf.play(page, await jf.itemId(sharedMovie('Two')))
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Shared Folder')
+        expect(await jf.names(await listedIds(page))).toEqual(['Shared Movie One', 'Shared Movie Three', 'Shared Movie Two'])
+    })
+
+    test('queue with an additional part: listed after its video, starting an entry keeps the queue', async ({ page, jf }) => {
+        const [first, stacked, last] = await Promise.all([collectionMovie('A'), partMovie, collectionMovie('B')].map(p => jf.itemId(p)))
+        const secondPart = await jf.additionalPart(stacked)
+        await page.goto('/web/')
+        await jf.play(page, [first, stacked, last])
+        await jf.next(page)
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Play Queue')
+        expect(await listedIds(page)).toEqual([first, stacked, secondPart, last])
+
+        await playButton(page, first).click()
+        await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(first)
+        await jf.next(page)
+        expect(await jf.nowPlaying(page)).toBe(stacked)
+    })
+
+    test('queue with an item from another library: not listed', async ({ page, jf }) => {
+        const [first, second, hidden] = await Promise.all([collectionMovie('A'), collectionMovie('B'), testShowEpisode(1, 1)].map(p => jf.itemId(p)))
+        await page.goto('/web/')
+        await jf.play(page, [first, second, hidden])
+        await jf.next(page)
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Play Queue')
+        expect(await listedIds(page)).toEqual([first, second])
+    })
+
+    // A part has its own item id, the plugin looks it up like any other item.
+    test('second part of a movie playing: listed and selected', async ({ page, jf }) => {
+        const stacked = await jf.itemId(partMovie)
+        const secondPart = await jf.additionalPart(stacked)
+        await page.goto('/web/')
+        await jf.play(page, stacked)
+        await jf.next(page)
+        expect(await jf.nowPlaying(page)).toBe(secondPart)
+
+        await openPreview(page)
+        await expect(isSelected(page, secondPart)).toBeAttached()
+    })
+
+    test('alternate versions: listed, switch keeps the position', async ({ page, jf }) => {
+        const movie = await jf.itemId(versionMovie)
+        await page.goto('/web/')
+        await jf.play(page, movie, { mediaSourceId: movie })
+        await jf.seek(page, 20)
+        await openPreview(page)
+
+        const select = page.locator(`#versionRow-${movie} select`)
+        await expect(select).toBeEnabled()
+        await expect(select.locator('option')).toHaveText(['1080p', '4K'])
+        const fourK = (await select.locator('option', { hasText: '4K' }).getAttribute('value'))!
+        await select.selectOption(fourK)
+        await page.locator(`#versionRow-${movie} .previewVersionPlayButton`).click()
+
+        await expect.poll(async () => (await jf.session(page)).PlayState?.MediaSourceId, { message: 'playing version' }).toBe(fourK)
+        await expect.poll(async () => (await videoState(page)).time, { message: 'position after switch' }).toBeGreaterThanOrEqual(19)
+    })
+
+    test.describe('with cinema mode', () => {
+        test.use({ cinemaMode: true })
+
+        // An intro has no parent and belongs to no library.
+        test('pre-roll intro: recognized, no button, button once the movie plays', async ({ page, jf }) => {
+            const movie = await jf.itemId(collectionMovie('C'))
+            const { Items } = await jf.api<{ Items: { Id: string }[] }>('GET', `/Items/${movie}/Intros?userId=${jf.provision.userId}`)
+            const intro = Items[0].Id
+
+            await page.goto('/web/')
+            const introType = page.waitForResponse(r => r.url().includes(`/Items/${intro}/PreviewItemType`))
+            await jf.play(page, movie, { pause: false })
+            expect((await introType).status()).toBe(200)
+            expect(await (await introType).json()).toBe('Intro')
+            await expectNoPreviewButton(page)
+
+            await expect.poll(() => jf.nowPlaying(page), { message: 'movie after the intro', timeout: 45_000 }).toBe(movie)
+            await openPreview(page)
+            await expect(isSelected(page, movie)).toBeAttached()
+        })
     })
 })

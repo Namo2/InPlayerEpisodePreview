@@ -1,5 +1,5 @@
 import { flatShowEpisode, longShowEpisode, testShowEpisode } from '../lib/media'
-import { groupEntries, isSelected, listedIds, listEntries, openPreview, popupTitle, scrollList } from '../lib/player'
+import { groupEntries, isSelected, listedIds, listEntries, openPreview, popupTitle, reloadWebClient, scrollList } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 test.beforeEach(async ({ page }) => {
@@ -116,7 +116,7 @@ test('specials sit where they air (airsbefore), like in Jellyfin', async ({ page
 
 test('specials keep their place across pages, playing episode selected', async ({ page, jf, pluginConfig }) => {
     await pluginConfig.set({ EpisodePageSize: 3 })
-    await page.goto('/web/')
+    await reloadWebClient(page)
     const playing = await jf.itemId(testShowEpisode(1, 6))
     await jf.play(page, playing)
     await openPreview(page)

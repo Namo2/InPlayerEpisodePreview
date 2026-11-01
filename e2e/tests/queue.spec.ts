@@ -1,5 +1,5 @@
 import { collectionMovie, partMovie, testShowEpisode } from '../lib/media'
-import { isSelected, listedIds, openPreview, playButton, popupTitle } from '../lib/player'
+import { isSelected, listedIds, openPreview, playButton, popupTitle, reloadWebClient } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 // 12 stores the session's queue only on playback stop (jellyfin a3b2b9c07f), the first entry still sees the old queue.
@@ -54,7 +54,7 @@ test('additional parts: listed after their video in the "Play Queue" group', asy
 
 test('DisplayAdditionalVideoParts off: "Play Queue" group without additional parts', async ({ page, jf, pluginConfig }) => {
     await pluginConfig.set({ DisplayAdditionalVideoParts: false })
-    await page.goto('/web/')
+    await reloadWebClient(page)
     const queue = await Promise.all([collectionMovie('A'), partMovie, collectionMovie('B')].map(p => jf.itemId(p)))
     await jf.play(page, queue)
     await jf.next(page)

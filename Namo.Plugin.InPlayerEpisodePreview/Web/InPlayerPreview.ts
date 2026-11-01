@@ -252,7 +252,7 @@ function captureSourceCollection(currentRoutePath: string): void {
         ApiClient.getItem(ApiClient.getCurrentUserId(), detailsId).then((item) => {
             const itemType: ItemType = ItemType[item.Type as unknown as keyof typeof ItemType]
             pendingSourceCollectionId = collectionLikeItemTypes.has(itemType) ? detailsId : null
-        })
+        }).catch((ex: unknown) => logger.error("Couldn't look up the item of a details page", ex))
         return
     }
 

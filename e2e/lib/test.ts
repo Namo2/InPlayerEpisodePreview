@@ -1,23 +1,49 @@
-import { test as base } from '@playwright/test'
+import { expect, test as base } from '@playwright/test'
 import { Jellyfin, pluginId, type Provision, readProvision, type TestUser, UserClient } from './jellyfin'
+
+// Logger.ts writes this prefix. The script path is in the stack of an error the plugin throws.
+const pluginLogPrefix = '[InPlayerEpisodePreview]'
+const pluginScriptPath = '/InPlayerPreview/ClientScript'
 
 export interface PluginConfig {
     /** Merges into the server's plugin configuration. The fixture restores the original after the test. */
     set(patch: Record<string, unknown>): Promise<void>
 }
 
-export const test = base.extend<{ server: string, jf: Jellyfin, cinemaMode: boolean, pluginConfig: PluginConfig, asUser: (user: TestUser) => Promise<UserClient> }, { provision: Provision }>({
+export const test = base.extend<{
+    server: string
+    jf: Jellyfin
+    cinemaMode: boolean
+    /** Plugin errors a test causes on purpose. Everything else in the browser fails the test. */
+    allowedPluginErrors: RegExp[]
+    pluginConfig: PluginConfig
+    asUser: (user: TestUser) => Promise<UserClient>
+}, { provision: Provision }>({
     cinemaMode: [false, { option: true }],
+    allowedPluginErrors: [[], { option: true }],
     // Project name = server name, setup projects carry a "setup-" prefix.
     server: async ({}, use, testInfo) => use(testInfo.project.name.replace(/^setup-/, '')),
     provision: [async ({}, use, workerInfo) => use(await readProvision(workerInfo.project.use.baseURL!)), { scope: 'worker' }],
     jf: async ({ baseURL, provision }, use) => use(new Jellyfin(baseURL!, provision)),
-    // jellyfin-web keeps cinema mode only in localStorage, per user, default on. Off unless a test opts in (test.use({ cinemaMode: true })),
-    // else every play from the start gets a pre-roll intro first (Local Intros).
-    page: async ({ page, jf, cinemaMode }, use) => {
+    // The plugin catches most of its errors, logs them and goes on. A test that checks something else would pass, so this check runs on all of them.
+    page: async ({ page, jf, cinemaMode, allowedPluginErrors }, use) => {
+        const errors: string[] = []
+        page.on('console', message => {
+            if (message.type() === 'error' && message.text().startsWith(pluginLogPrefix)) errors.push(message.text())
+        })
+        page.on('pageerror', error => {
+            // Other page errors are jellyfin-web's own. A rejected request has no stack at all: ApiClient rejects with a Response.
+            // So plugin calls to ApiClient need their own catch, that logs it.
+            if (error.stack?.includes(pluginScriptPath)) errors.push(error.stack)
+        })
+
+        // jellyfin-web keeps cinema mode only in localStorage, per user, default on. Off unless a test opts in (test.use({ cinemaMode: true })),
+        // else every play from the start gets a pre-roll intro first (Local Intros).
         await page.addInitScript(({ userIds, value }) => userIds.forEach(id => localStorage.setItem(`${id}-enableCinemaMode`, value)),
             { userIds: Object.values(jf.provision.userIds), value: String(cinemaMode) })
         await use(page)
+
+        expect(errors.filter(error => !allowedPluginErrors.some(allowed => allowed.test(error))), 'plugin errors in the browser').toEqual([])
     },
     // Logged out after the test, no extra session stays behind.
     asUser: async ({ baseURL }, use) => {
@@ -44,4 +70,4 @@ export const test = base.extend<{ server: string, jf: Jellyfin, cinemaMode: bool
     },
 })
 
-export { expect } from '@playwright/test'
+export { expect }

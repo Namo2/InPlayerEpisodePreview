@@ -14,6 +14,15 @@ export async function logInThroughUi(page: Page, user: string, password: string)
     await page.waitForURL(/\/home/)
 }
 
+/**
+ * Loads the web client again, for settings changed after the first load (the frontend reads them once at startup).
+ * Waits for the first load: jellyfin-web forgets the login when a new navigation aborts its System/Info call.
+ */
+export async function reloadWebClient(page: Page): Promise<void> {
+    await page.waitForLoadState('networkidle')
+    await page.goto('/web/')
+}
+
 /** Runs if parsed as HTML: src=x fails to load, so onerror fires. */
 export const scriptName = '<img src=x onerror=window.__xss=1> Name'
 

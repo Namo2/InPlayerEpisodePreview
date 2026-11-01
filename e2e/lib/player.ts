@@ -1,6 +1,28 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { videoState } from './jellyfin'
 
+/** Login form of jellyfin-web, the page must show it. */
+export async function logInThroughUi(page: Page, user: string, password: string): Promise<void> {
+    const name = page.locator('#txtManualName')
+    const manualButton = page.locator('.btnManual')
+    // Hidden users get the manual form directly, visible users a user list with a "Manual Login" button.
+    await expect(name.or(manualButton).first()).toBeVisible()
+    if (!await name.isVisible()) await manualButton.click()
+    await name.fill(user)
+    await page.locator('#txtManualPassword').fill(password)
+    await page.locator('.manualLoginForm [type="submit"]').click()
+    await page.waitForURL(/\/home/)
+}
+
+/** Runs if parsed as HTML: src=x fails to load, so onerror fires. */
+export const scriptName = '<img src=x onerror=window.__xss=1> Name'
+
+/** Negative check: the broken image's error event needs a moment. */
+export async function expectNoScriptRan(page: Page, where: string): Promise<void> {
+    await page.waitForTimeout(1000)
+    expect(await page.evaluate(() => (window as any).__xss), `script ran: ${where}`).toBeUndefined()
+}
+
 // The OSD hides after a few seconds without mouse movement.
 export async function showOsd(page: Page): Promise<void> {
     await page.mouse.move(600, 300)

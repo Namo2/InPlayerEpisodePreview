@@ -8,15 +8,22 @@ export const servers: Record<string, { port: number, version: string }> = {
     '12': { port: 8712, version: '12.' },
 }
 
-export const authFile = (server: string): string => join(__dirname, '..', '.auth', `${server}.json`)
+/** provision.sh creates them, password = name. dev: admin. viewer: all libraries. restricted: only Movies. */
+export const testUsers = ['dev', 'viewer', 'restricted'] as const
+export type TestUser = typeof testUsers[number]
+
+export const authFile = (server: string, user: TestUser = 'dev'): string => join(__dirname, '..', '.auth', `${server}-${user}.json`)
 
 export interface Provision {
     user: string
     password: string
     userId: string
+    userIds: Record<TestUser, string>
     apiKey: string
     collectionId: string
     playlistId: string
+    /** Owner: dev. Holds Collection Movie A. */
+    privatePlaylistId: string
 }
 
 type Method = 'GET' | 'POST' | 'DELETE'
@@ -35,6 +42,8 @@ async function request<T>(baseURL: string, authorization: string, method: Method
     return (text ? JSON.parse(text) : undefined) as T
 }
 
+const deviceAuth = (deviceId: string): string => `MediaBrowser Client="e2e", Device="e2e", DeviceId="${deviceId}", Version="1.0.0"`
+
 /**
  * Names and credentials are fixed by provision.sh. The API key and ids come from the server,
  * so the tests only need its URL, not its disk.
@@ -42,7 +51,7 @@ async function request<T>(baseURL: string, authorization: string, method: Method
 export async function readProvision(baseURL: string): Promise<Provision> {
     const user = 'dev'
     const password = 'dev'
-    const device = 'MediaBrowser Client="e2e", Device="e2e", DeviceId="e2e-tests", Version="1.0.0"'
+    const device = deviceAuth('e2e-tests')
     const login = await request<{ AccessToken: string, User: { Id: string } }>(baseURL, device, 'POST', '/Users/AuthenticateByName', { Username: user, Pw: password })
         .catch((e: Error) => {
             throw new Error(`Login as ${user} on ${baseURL} failed: ${e.message}. Start and provision the server first, see e2e/README.md.`)
@@ -63,10 +72,45 @@ export async function readProvision(baseURL: string): Promise<Provision> {
     }
     const collectionId = await idOf('BoxSet', 'Plugin Test Collection')
     const playlistId = await idOf('Playlist', 'Plugin Test Playlist')
+    const privatePlaylistId = await idOf('Playlist', 'Private Test Playlist')
+
+    const users = await request<{ Id: string, Name: string }[]>(baseURL, auth, 'GET', '/Users')
+    const idOfUser = (name: TestUser): string => {
+        const found = users.find(u => u.Name === name)
+        if (!found) throw notProvisioned(`user "${name}"`)
+        return found.Id
+    }
+    const userIds = { dev: idOfUser('dev'), viewer: idOfUser('viewer'), restricted: idOfUser('restricted') }
 
     // Tests use the API key. No extra session stays behind on the server.
     await request(baseURL, auth, 'POST', '/Sessions/Logout')
-    return { user, password, userId: login.User.Id, apiKey, collectionId, playlistId }
+    return { user, password, userId: login.User.Id, userIds, apiKey, collectionId, playlistId, privatePlaylistId }
+}
+
+/** API client with a user's own token, for what that user may do. The API key may do everything. */
+export class UserClient {
+    private constructor(private readonly baseURL: string, private readonly auth: string, readonly userId: string) {}
+
+    static async logIn(baseURL: string, user: TestUser): Promise<UserClient> {
+        const device = deviceAuth(`e2e-${user}`)
+        const login = await request<{ AccessToken: string, User: { Id: string } }>(baseURL, device, 'POST', '/Users/AuthenticateByName', { Username: user, Pw: user })
+        return new UserClient(baseURL, `${device}, Token="${login.AccessToken}"`, login.User.Id)
+    }
+
+    async api<T = any>(method: Method, path: string, body?: unknown): Promise<T> {
+        return request<T>(this.baseURL, this.auth, method, path, body)
+    }
+
+    /** Status of a GET. For checks on refused requests, api() throws on these. */
+    async status(path: string): Promise<number> {
+        const res = await fetch(this.baseURL + path, { headers: { Authorization: this.auth } })
+        await res.text()
+        return res.status
+    }
+
+    async logOut(): Promise<void> {
+        await this.api('POST', '/Sessions/Logout')
+    }
 }
 
 interface Item {

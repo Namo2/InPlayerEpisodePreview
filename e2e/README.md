@@ -68,7 +68,7 @@ Before a release, all servers, strictly one after another:
 for v in 1010 1011 12; do e2e/deploy.sh $v && e2e/run.sh $v; done
 ```
 
-Web UI: `http://localhost:8710`, `8711` or `8712`, user `dev`, password `dev`.
+Web UI: `http://localhost:8710`, `8711` or `8712`, user `dev`, password `dev`. Non-admin users for the tests: `viewer` (all libraries) and `restricted` (only Movies), password = name.
 
 Rules:
 
@@ -122,7 +122,7 @@ JF_HOST=<server> npx playwright test --project=12
 | Message | Fix |
 |---|---|
 | `Login as dev on http://…:8712 failed` | Server stopped or not provisioned. Run `jf-use.sh` and `provision.sh` |
-| `No API key "e2e"`, `No BoxSet …`, `No Playlist …` | Provisioning was incomplete. Run `provision.sh` again, it skips finished parts |
+| `No API key "e2e"`, `No BoxSet …`, `No Playlist …`, `No user …` | Provisioning was incomplete, or the snapshot is older than that part. Run `provision.sh` again, it skips finished parts |
 | `provision.sh sets up one intro` | Snapshot is older than the Local Intros setup. Run `provision.sh <server>` again |
 | `Plugin not active` | Run `e2e/deploy.sh <server>` |
 | `no snapshots/<server>-config.tgz` | Run `provision.sh <server>` |

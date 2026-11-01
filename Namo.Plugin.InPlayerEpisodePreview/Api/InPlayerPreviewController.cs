@@ -31,6 +31,7 @@ namespace Namo.Plugin.InPlayerEpisodePreview.Api;
 [ApiController]
 [Route("InPlayerPreview")]
 [Authorize]
+[RouteUserAccess]
 public class InPlayerPreviewController : ControllerBase
 {
     private readonly ILogger<InPlayerPreviewController> _logger;
@@ -225,6 +226,20 @@ public class InPlayerPreviewController : ControllerBase
     }
 
     /// <summary>
+    /// Returns the item if <paramref name="user"/> may see it. Same check as Jellyfin's /Items/{id}.
+    /// </summary>
+    private BaseItem? GetVisibleItem(Guid itemId, User? user) => _libraryManager.GetItemById<BaseItem>(itemId, user);
+
+    /// <summary>
+    /// Returns the collection/playlist recorded as source for this user and device
+    /// </summary>
+    private Folder? GetSourceCollection(User user, string deviceId)
+        => SourceCollectionByDevice.TryGetValue($"{user.Id}:{deviceId}", out var sourceId)
+            && GetVisibleItem(sourceId, user) is Folder source and (Playlist or BoxSet)
+                ? source
+                : null;
+
+    /// <summary>
     /// This controller returns the description of the given item.
     /// </summary>
     /// <param name="id"></param>
@@ -233,9 +248,10 @@ public class InPlayerPreviewController : ControllerBase
     [HttpGet("Items/{id}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult GetMediaDescription([FromRoute] Guid id)
+    public async Task<ActionResult> GetMediaDescription([FromRoute] Guid id)
     {
-        BaseItem? item = _libraryManager.GetItemById(id);
+        var caller = await _authorizationContext.GetAuthorizationInfo(HttpContext);
+        BaseItem? item = GetVisibleItem(id, caller.User);
         if (item is not null)
             return new OkObjectResult(new ItemDescriptionDto(item.Overview));
 
@@ -277,7 +293,7 @@ public class InPlayerPreviewController : ControllerBase
             return NotFound();
         }
 
-        var item = _libraryManager.GetItemById(itemId);
+        var item = GetVisibleItem(itemId, user);
         if (item is null)
         {
             _logger.LogInformation("GetItemPreviewType: item {0} not found", itemId);
@@ -289,8 +305,7 @@ public class InPlayerPreviewController : ControllerBase
 
         // If this item was navigated into from a Playlist/BoxSet details page,
         // GetItemPreviewData reports it as Playlist/BoxSet rather than e.g. Movie
-        if (SourceCollectionByDevice.TryGetValue($"{userId}:{deviceId}", out var sourceId)
-            && _libraryManager.GetItemById(sourceId) is Folder source and (Playlist or BoxSet))
+        if (GetSourceCollection(user, deviceId) is { } source)
         {
             if (source.LinkedChildren.Any(c => c.ItemId == itemId))
                 return Ok(source is Playlist ? BaseItemKind.Playlist : BaseItemKind.BoxSet);
@@ -322,7 +337,7 @@ public class InPlayerPreviewController : ControllerBase
             return NotFound();
         }
 
-        var item = _libraryManager.GetItemById(itemId);
+        var item = GetVisibleItem(itemId, user);
         if (item is null)
         {
             _logger.LogInformation("GetItemPreviewData: item {0} not found", itemId);
@@ -351,8 +366,7 @@ public class InPlayerPreviewController : ControllerBase
     /// </summary>
     private (ItemPreviewDataResult Preview, Func<IEnumerable<Guid>> GetPlayOrder) GetDefaultPreviewData(User user, string deviceId, BaseItem item)
     {
-        if (SourceCollectionByDevice.TryGetValue($"{user.Id}:{deviceId}", out var sourceId)
-            && _libraryManager.GetItemById(sourceId) is Folder source and (Playlist or BoxSet))
+        if (GetSourceCollection(user, deviceId) is { } source)
         {
             var children = _folderPreviewService.GetCachedFolderChildren(source, user);
             var memberIndex = children.FindIndex(c => c.Id == item.Id);
@@ -466,7 +480,7 @@ public class InPlayerPreviewController : ControllerBase
             return Ok(new GroupItemsResult([..queueDtos.Select(d => d.ToPreviewItemDto())], playQueue.Entries.Count));
         }
 
-        var groupItem = _libraryManager.GetItemById(groupId);
+        var groupItem = GetVisibleItem(groupId, user);
         if (groupItem is null)
         {
             _logger.LogInformation("GetGroupItems: group {0} not found", groupId);
@@ -530,7 +544,7 @@ public class InPlayerPreviewController : ControllerBase
             return Ok(new WatchedCountResult(queueStats.PlayedItemCount, queueStats.TotalItemCount, queueStats.PlayedRuntimeTicks, queueStats.TotalRuntimeTicks));
         }
 
-        var groupItem = _libraryManager.GetItemById(groupId);
+        var groupItem = GetVisibleItem(groupId, user);
         if (groupItem is null)
         {
             _logger.LogInformation("GetGroupWatchedCount: group {0} not found", groupId);
@@ -566,7 +580,7 @@ public class InPlayerPreviewController : ControllerBase
             return NotFound();
         }
 
-        var item = _libraryManager.GetItemById(itemId);
+        var item = GetVisibleItem(itemId, user);
         if (item is null)
         {
             _logger.LogInformation("GetContainingCollections: item {0} not found", itemId);
@@ -591,7 +605,7 @@ public class InPlayerPreviewController : ControllerBase
             return NotFound();
         }
 
-        var item = _libraryManager.GetItemById(itemId);
+        var item = GetVisibleItem(itemId, user);
         if (item is null)
         {
             _logger.LogInformation("GetItemVersions: item {0} not found", itemId);

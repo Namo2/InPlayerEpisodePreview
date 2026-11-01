@@ -26,7 +26,7 @@ const programDataStore: ProgramDataStore = new ProgramDataStore()
 const playbackHandler: PlaybackHandler = new PlaybackHandler(logger)
 const listElementFactory = new ListElementFactory(playbackHandler, programDataStore, logger)
 
-const collectionsByItemId = new Map<string, Promise<Group[]>>()
+const collectionsByUserAndItem = new Map<string, Promise<Group[]>>()
 
 async function fetchContainingCollections(itemId: string): Promise<Group[]> {
     const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.CONTAINING_COLLECTIONS}`
@@ -51,10 +51,11 @@ async function fetchContainingCollections(itemId: string): Promise<Group[]> {
 }
 
 function getContainingCollections(itemId: string): Promise<Group[]> {
-    let promise = collectionsByItemId.get(itemId)
+    const key = `${ApiClient.getCurrentUserId()}:${itemId}`
+    let promise = collectionsByUserAndItem.get(key)
     if (!promise) {
         promise = fetchContainingCollections(itemId)
-        collectionsByItemId.set(itemId, promise)
+        collectionsByUserAndItem.set(key, promise)
     }
     return promise
 }

@@ -52,8 +52,8 @@ public class PlayQueueService(ILibraryManager libraryManager)
                 entries.Add(new PlayQueueEntry(item, partOwner));
                 continue;
             }
-
-            if (item.IsPreRollIntro() || !item.IsVisible(user))
+            
+            if (item.IsPreRollIntro() || !item.IsVisibleStandalone(user))
                 continue;
 
             entries.Add(new PlayQueueEntry(item, null));

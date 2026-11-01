@@ -151,12 +151,12 @@ public class FolderPreviewService
     {
         if (_collectionsCache.TryGetValue(user.Id, out var cached) && DateTime.UtcNow - cached.CachedAt < FolderChildrenCacheTtl)
             return cached.Collections;
-
+        
         List<Folder> collections = [.._libraryManager.QueryItems(new InternalItemsQuery(user)
         {
             IncludeItemTypes = [BaseItemKind.BoxSet, BaseItemKind.Playlist],
             Recursive = true
-        }).Items.OfType<Folder>()];
+        }).Items.OfType<Folder>().Where(c => c.IsVisibleStandalone(user))];
 
         _collectionsCache[user.Id] = (DateTime.UtcNow, collections);
         return collections;

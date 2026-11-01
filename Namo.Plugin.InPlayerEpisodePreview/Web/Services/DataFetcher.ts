@@ -2,6 +2,8 @@ import {ProgramDataStore} from "./ProgramDataStore";
 import {PreviewItem} from "../Models/PreviewData/PreviewItem";
 import {Group} from "../Models/PreviewData/Group";
 import {nextWatchCountDisplayMode, renderWatchedCountInnerHtml} from "../Models/PreviewData/WatchProgress";
+import {updateEndTimeDisplay} from "../Components/ItemDetails";
+import {isShowingOtherVersion} from "../Components/VersionSelectTemplate";
 
 type UserDataChangedEntry = {
     ItemId: string
@@ -44,6 +46,44 @@ export function updateBlurDom(programDataStore: ProgramDataStore, itemId: string
     document.getElementById(`item-${itemId}`)?.querySelector('.previewItemDescription')?.classList.toggle('blur', settings.BlurDescription && shouldBlur)
 }
 
+// Updates or creates the progress bar of a rendered list item
+export const updateItemProgressDom = (programDataStore: ProgramDataStore, itemId: string, percentage: number): void => {
+    if (!programDataStore.pluginSettings.ShowWatchProgress)
+        return
+
+    const itemElement = document.getElementById(`item-${itemId}`)
+    if (!percentage) {
+        itemElement?.querySelector('.itemProgressBar')?.remove()
+        return
+    }
+
+    const foreground = itemElement?.querySelector<HTMLElement>('.itemProgressBarForeground')
+    if (foreground) {
+        foreground.style.width = `${percentage}%`
+        return
+    }
+
+    const scalable = document.getElementById(`previewItemImageCard-${itemId}`)?.parentElement
+    scalable?.querySelector('#cardOverlay-' + itemId)?.insertAdjacentHTML('beforebegin',
+        `<div class="innerCardFooter fullInnerCardFooter innerCardFooterClear itemProgressBar">
+            <div class="itemProgressBarForeground" style="width:${percentage}%;"></div>
+        </div>`)
+}
+
+// Shows a position that doesn't come from the video element
+function updateSavedPositionDom(programDataStore: ProgramDataStore, item: PreviewItem): void {
+    if (isShowingOtherVersion(item.Id)) return
+
+    updateItemProgressDom(programDataStore, item.Id, item.UserData.PlayedPercentage ?? 0)
+    updateEndTimeDisplay(item)
+}
+
+// Video element owns the position of the playing item
+function isItemPlaying(programDataStore: ProgramDataStore, itemId: string): boolean {
+    const videoElement = document.querySelector<HTMLVideoElement>('video.htmlvideoplayer')
+    return itemId === programDataStore.activeMediaSourceId && !!videoElement && !videoElement.ended
+}
+
 function playedRuntimeContribution(item: PreviewItem, played: boolean, playbackPositionTicks: number): number {
     return played ? (item.RunTimeTicks ?? 0) : playbackPositionTicks
 }
@@ -64,8 +104,8 @@ export function adjustWatchedCount(
         playedRuntimeContribution(item, wasPlayed, oldPlaybackPositionTicks)
     if (deltaPlayedCount === 0 && deltaPlayedRuntimeTicks === 0) return
 
-    const updatedGroup = programDataStore.adjustGroupWatchStats(item.Id, deltaPlayedCount, deltaPlayedRuntimeTicks)
-    if (updatedGroup) updateWatchedCountDom(programDataStore, updatedGroup)
+    for (const updatedGroup of programDataStore.adjustGroupWatchStats(item.Id, deltaPlayedCount, deltaPlayedRuntimeTicks))
+        updateWatchedCountDom(programDataStore, updatedGroup)
 }
 
 export function togglePlayedStateLocally(programDataStore: ProgramDataStore, itemId: string): void {
@@ -74,15 +114,39 @@ export function togglePlayedStateLocally(programDataStore: ProgramDataStore, ite
 
     const wasPlayed = item.UserData.Played
     const isPlayed = !wasPlayed
+    const isPlaying = isItemPlaying(programDataStore, itemId)
     const oldPlaybackPositionTicks = item.UserData.PlaybackPositionTicks
-    const newPlaybackPositionTicks = isPlayed ? 0 : oldPlaybackPositionTicks
+    // Server clears the position in both directions
+    const newPlaybackPositionTicks = isPlaying ? oldPlaybackPositionTicks : 0
 
-    programDataStore.updateItem({
+    const updatedItem: PreviewItem = {
         ...item,
-        UserData: { ...item.UserData, Played: isPlayed, PlaybackPositionTicks: newPlaybackPositionTicks }
-    })
+        UserData: {
+            ...item.UserData,
+            Played: isPlayed,
+            PlaybackPositionTicks: newPlaybackPositionTicks,
+            PlayedPercentage: isPlaying ? item.UserData.PlayedPercentage : 0
+        }
+    }
+    programDataStore.updateItem(updatedItem)
+    if (!isPlaying) updateSavedPositionDom(programDataStore, updatedItem)
     updateBlurDom(programDataStore, itemId, isPlayed)
     adjustWatchedCount(programDataStore, item, wasPlayed, isPlayed, oldPlaybackPositionTicks, newPlaybackPositionTicks)
+}
+
+// A stop report can arrive before the video moves on. The kept position would stay, nothing else clears it.
+export function onPlayingItemLeft(programDataStore: ProgramDataStore, itemId: string): void {
+    const wasFinished = programDataStore.finishedOnServerItemId === itemId
+    programDataStore.finishedOnServerItemId = null
+    if (!wasFinished) return
+
+    const item: PreviewItem = programDataStore.getItemById(itemId)
+    if (!item) return
+
+    const updatedItem: PreviewItem = { ...item, UserData: { ...item.UserData, PlaybackPositionTicks: 0, PlayedPercentage: 0 } }
+    programDataStore.updateItem(updatedItem)
+    updateSavedPositionDom(programDataStore, updatedItem)
+    adjustWatchedCount(programDataStore, item, item.UserData.Played, item.UserData.Played, item.UserData.PlaybackPositionTicks, 0)
 }
 
 export class DataFetcher {
@@ -106,9 +170,9 @@ export class DataFetcher {
             const wasPlayed = item.UserData.Played
             const oldPlaybackPositionTicks = item.UserData.PlaybackPositionTicks
             // Video element owns the position of the playing item. Server sends 0 once the item counts as played.
-            const isPlaying = this.isPlaying(userData.ItemId)
+            const isPlaying = isItemPlaying(this.programDataStore, userData.ItemId)
             const playbackPositionTicks = isPlaying ? oldPlaybackPositionTicks : userData.PlaybackPositionTicks
-            this.programDataStore.updateItem({
+            const updatedItem: PreviewItem = {
                 ...item,
                 UserData: {
                     ...item.UserData,
@@ -117,15 +181,16 @@ export class DataFetcher {
                     PlaybackPositionTicks: playbackPositionTicks,
                     PlayedPercentage: isPlaying ? item.UserData.PlayedPercentage : userData.PlayedPercentage
                 }
-            })
+            }
+            this.programDataStore.updateItem(updatedItem)
+
+            if (isPlaying)
+                this.programDataStore.finishedOnServerItemId = userData.Played && !userData.PlaybackPositionTicks ? userData.ItemId : null
+            else
+                updateSavedPositionDom(this.programDataStore, updatedItem)
 
             updateBlurDom(this.programDataStore, userData.ItemId, userData.Played)
             adjustWatchedCount(this.programDataStore, item, wasPlayed, userData.Played, oldPlaybackPositionTicks, playbackPositionTicks)
         }
-    }
-
-    private isPlaying(itemId: string): boolean {
-        const videoElement = document.querySelector<HTMLVideoElement>('video.htmlvideoplayer')
-        return itemId === this.programDataStore.activeMediaSourceId && !!videoElement && !videoElement.ended
     }
 }

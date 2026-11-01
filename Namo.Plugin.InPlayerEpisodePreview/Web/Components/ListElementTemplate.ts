@@ -7,7 +7,7 @@ import {ItemDetailsTemplate} from "./ItemDetails"
 import {ProgramDataStore} from "../Services/ProgramDataStore"
 import {PreviewItem} from "../Models/PreviewData/PreviewItem"
 import {ItemType} from "../Models/ItemType"
-import {adjustWatchedCount, togglePlayedStateLocally, updateBlurDom} from "../Services/DataFetcher"
+import {adjustWatchedCount, togglePlayedStateLocally, updateBlurDom, updateItemProgressDom} from "../Services/DataFetcher"
 import {ExpandedItemLayout} from "../Models/ExpandedItemLayout"
 import {carryPositionOver, VersionSelectTemplate} from "./VersionSelectTemplate"
 import {ItemVersion} from "../Models/PreviewData/ItemVersion"
@@ -17,25 +17,6 @@ import {escapeHtml, sanitizeHtml} from "../Services/Html"
 export const setItemOverlayActive = (itemId: string, isActive: boolean): void => {
     document.getElementById(`cardOverlay-${itemId}`)?.classList.toggle('hide', isActive)
     document.getElementById(`playButton-${itemId}`)?.toggleAttribute('disabled', isActive)
-}
-
-// Updates or creates the progress bar of a rendered list item
-export const updateItemProgressDom = (programDataStore: ProgramDataStore, itemId: string, percentage: number): void => {
-    if (!programDataStore.pluginSettings.ShowWatchProgress) 
-        return
-
-    const foreground = document.getElementById(`item-${itemId}`)?.querySelector<HTMLElement>('.itemProgressBarForeground')
-    if (foreground) {
-        foreground.style.width = `${percentage}%`
-        return
-    }
-
-    const scalable = document.getElementById(`previewItemImageCard-${itemId}`)?.parentElement
-    if (!scalable || !percentage) return
-    scalable.querySelector('#cardOverlay-' + itemId)?.insertAdjacentHTML('beforebegin',
-        `<div class="innerCardFooter fullInnerCardFooter innerCardFooterClear itemProgressBar">
-            <div class="itemProgressBarForeground" style="width:${percentage}%;"></div>
-        </div>`)
 }
 
 // Show a "Show more" button if description exceeds max height
@@ -236,7 +217,9 @@ export class ListElementTemplate extends BaseTemplate {
                 return
             }
 
-            void this.playbackHandler.play(this.item.Id, this.item.UserData.PlaybackPositionTicks, undefined, this.programDataStore.activeGroupId)
+            // Position can have changed since this entry was rendered
+            const currentItem = this.programDataStore.getItemById(this.item.Id) ?? this.item
+            void this.playbackHandler.play(this.item.Id, currentItem.UserData.PlaybackPositionTicks, undefined, this.programDataStore.activeGroupId)
             if (this.programDataStore.pluginSettings.AutoClosePreview)
                 document.getElementById('previewPopup')?.remove()
         }
@@ -269,6 +252,9 @@ export class ListElementTemplate extends BaseTemplate {
 
     private async loadVersions(): Promise<void> {
         const result = await this.playbackHandler.getVersions(this.item.Id)
+        // Popup closed while this was loading
+        if (!this.versionSelect.getElement()?.isConnected) return
+
         if (!result || result.Versions.length < 2) {
             this.versionSelect.remove()
             return

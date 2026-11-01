@@ -5,7 +5,7 @@ import {DialogContainerTemplate} from "./Components/DialogContainerTemplate";
 import {PlaybackHandler} from "./Services/PlaybackHandler";
 import {ListElementFactory} from "./ListElementFactory";
 import {PopupTitleTemplate} from "./Components/PopupTitleTemplate";
-import {adjustWatchedCount, DataFetcher, cycleWatchedCountMode, updateBlurDom} from "./Services/DataFetcher";
+import {adjustWatchedCount, DataFetcher, cycleWatchedCountMode, onPlayingItemLeft, updateBlurDom, updateItemProgressDom} from "./Services/DataFetcher";
 import {ItemType} from "./Models/ItemType";
 import {PluginSettings} from "./Models/PluginSettings";
 import {ServerSettings} from "./Models/ServerSettings";
@@ -14,7 +14,7 @@ import {Group, UNKNOWN_WATCHED_COUNT} from "./Models/PreviewData/Group";
 import {GroupItemsResult} from "./Models/PreviewData/GroupItemsResult";
 import {PreviewItem} from "./Models/PreviewData/PreviewItem";
 import {activateSpinner, spinnerHtml} from "./Components/Spinner";
-import {setItemOverlayActive, updateItemProgressDom} from "./Components/ListElementTemplate";
+import {setItemOverlayActive} from "./Components/ListElementTemplate";
 import {updateEndTimeDisplay} from "./Components/ItemDetails";
 import {carryPositionOver, getSelectedVersionRunTimeTicks, isPreviewingOtherVersion} from "./Components/VersionSelectTemplate";
 
@@ -149,6 +149,16 @@ function stopWaitingForItemSwitch(): void {
     pendingItemSwitchButton = null
 }
 
+function setPlayingItem(itemId: string): void {
+    const previousItemId = programDataStore.activeMediaSourceId
+    if (itemId === previousItemId) return
+
+    programDataStore.activeMediaSourceId = itemId
+    setItemOverlayActive(previousItemId, false)
+    setItemOverlayActive(itemId, true)
+    onPlayingItemLeft(programDataStore, previousItemId)
+}
+
 let lastTrackedPositionSecond: number = -1
 function onVideoTimeUpdate(this: HTMLVideoElement): void {
     if (pendingItemSwitchButton) {
@@ -164,20 +174,16 @@ function onVideoTimeUpdate(this: HTMLVideoElement): void {
     const itemId = getLatestUserRatingItemId()
     if (!itemId) return
 
-    if (itemId !== programDataStore.activeMediaSourceId) {
-        const previousItemId = programDataStore.activeMediaSourceId
-        programDataStore.activeMediaSourceId = itemId
-        setItemOverlayActive(previousItemId, false)
-        setItemOverlayActive(itemId, true)
-    }
+    setPlayingItem(itemId)
 
     const item = programDataStore.getItemById(itemId)
     if (!item || !item.RunTimeTicks) return
 
     const positionTicks = this.currentTime * 10_000_000
     const playedPercentage = (positionTicks / item.RunTimeTicks) * 100
-
-    const played = item.UserData.Played || playedPercentage >= programDataStore.serverSettings.MaxResumePct
+    
+    const isCountLoaded = programDataStore.groups.find(g => g.items.some(i => i.Id === itemId))?.playedItemCount !== UNKNOWN_WATCHED_COUNT
+    const played = item.UserData.Played || (isCountLoaded && playedPercentage >= programDataStore.serverSettings.MaxResumePct)
     const updatedItem: PreviewItem = {
         ...item,
         UserData: {
@@ -222,9 +228,12 @@ const EMPTY_GUID = '00000000-0000-0000-0000-000000000000'
 
 function recordSourceCollection(collectionId: string): void {
     programDataStore.invalidateGroupsCache()
+    
+    const userId = ApiClient.getCurrentUserId()
+    if (!userId) return
 
     const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.SET_SOURCE_COLLECTION}`
-        .replace('{userId}', ApiClient.getCurrentUserId())
+        .replace('{userId}', userId)
         .replace('{deviceId}', ApiClient.deviceId())
         .replace('{collectionId}', collectionId))
     ApiClient.ajax({type: 'GET', url}).catch((ex: unknown) => logger.error("Couldn't record source collection for playback session", ex))
@@ -454,6 +463,11 @@ function viewShowEventHandler(): void {
                 const initialWindowLimit = (pageOfActiveEpisode + 2) * PAGE_SIZE - initialWindowStartIndex
 
                 await loadGroupItems(activeGroupId, initialWindowStartIndex, initialWindowLimit)
+                
+                const preloadedGroup = programDataStore.groups.find(g => g.groupId === activeGroupId)
+                if (preloadedGroup && programDataStore.pluginSettings.ShowWatchedCount)
+                    await listElementFactory.ensureGroupWatchedCount(preloadedGroup)
+
                 logger.debug(`Preloaded ${groups.length} group(s) for item ${itemId}`)
             })().catch((ex: unknown) => {
                 logger.error("Couldn't preload preview data", ex)
@@ -560,7 +574,10 @@ function viewShowEventHandler(): void {
                 initialPage = await loadGroupItems(activeGroupId, initialWindowStartIndex, initialWindowLimit)
             }
 
-            programDataStore.activeMediaSourceId = itemId
+            // Popup closed while this was loading
+            if (!contentDiv.isConnected) return
+
+            setPlayingItem(itemId)
             programDataStore.activeGroupId = activeGroupId
 
             contentDiv.innerHTML = '' // remove the loading spinner

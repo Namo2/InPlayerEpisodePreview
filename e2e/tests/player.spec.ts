@@ -1,7 +1,7 @@
 import { type Page } from '@playwright/test'
 import { type Jellyfin } from '../lib/jellyfin'
-import { testShowEpisode } from '../lib/media'
-import { isSelected, openPreview, playButton, popupTitle } from '../lib/player'
+import { longShowEpisode, testShowEpisode, versionMovie } from '../lib/media'
+import { isSelected, listEntries, openPreview, playButton, popupTitle, scrollList } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 const waysOut: Record<string, (page: Page, jf: Jellyfin) => Promise<unknown>> = {
@@ -82,4 +82,73 @@ test('popup kept open (AutoClosePreview off): play buttons follow the playing en
     await expect(page.locator('#popupFocusContainer')).toBeVisible()
     await expect(playButton(page, next)).toBeDisabled()
     await expect(playButton(page, first)).toBeEnabled()
+})
+
+/** Holds matching requests until the returned function gets called. */
+async function holdRequests(page: Page, url: RegExp): Promise<() => void> {
+    let release = (): void => {}
+    const released = new Promise<void>(resolve => { release = resolve })
+    await page.route(url, async route => {
+        await released
+        await route.continue()
+    })
+    return release
+}
+
+// Time for the late answer to reach the plugin. The page fixture fails the test if the plugin logs an error then.
+const letLateAnswerArrive = (page: Page): Promise<void> => page.waitForTimeout(1500)
+
+test('popup closed while the next page loads: late page dropped, next popup works', async ({ page, jf }) => {
+    const nextPage = /\/Groups\/[^/]+\/Items\?.*startIndex=20/
+    const release = await holdRequests(page, nextPage)
+    await page.goto('/web/')
+    await jf.play(page, await jf.itemId(longShowEpisode(1)))
+    await openPreview(page)
+    await expect(listEntries(page)).toHaveCount(20)
+
+    const requested = page.waitForRequest(nextPage)
+    await scrollList(page, 'end')
+    await requested
+    await page.mouse.click(10, 10)
+    await expect(page.locator('#previewPopup')).toHaveCount(0)
+    release()
+    await letLateAnswerArrive(page)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Season 1')
+})
+
+test('popup closed while it loads: nothing stays, next popup works', async ({ page, jf }) => {
+    const release = await holdRequests(page, /\/PreviewData/)
+    await page.goto('/web/')
+    await jf.play(page, await jf.itemId(longShowEpisode(1)))
+    await openPreview(page)
+
+    await page.mouse.click(10, 10)
+    await expect(page.locator('#previewPopup')).toHaveCount(0)
+    release()
+    await letLateAnswerArrive(page)
+    await expect(page.locator('#previewPopup')).toHaveCount(0)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Season 1')
+})
+
+test('popup closed while the versions load: late answer dropped, next popup works', async ({ page, jf }) => {
+    const movie = await jf.itemId(versionMovie)
+    const versions = /\/Items\/[^/]+\/Versions/
+    const release = await holdRequests(page, versions)
+    await page.goto('/web/')
+    const requested = page.waitForRequest(versions)
+    await jf.play(page, movie, { mediaSourceId: movie })
+    await openPreview(page)
+    await requested
+
+    await page.mouse.click(10, 10)
+    await expect(page.locator('#previewPopup')).toHaveCount(0)
+    release()
+    await letLateAnswerArrive(page)
+
+    await openPreview(page)
+    await expect(page.locator(`#versionRow-${movie} select`)).toBeEnabled()
 })

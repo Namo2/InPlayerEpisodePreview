@@ -13,7 +13,7 @@ export const flatShowEpisode = (season: number, episode: number): string =>
 export const longShowEpisode = (episode: number): string =>
     `shows/Long Show (2019)/Season 01/Long Show S01E${pad(episode)}.webm`
 
-/** Members of the BoxSet "Plugin Test Collection". C is also in "Plugin Test Playlist". */
+/** Members of the BoxSet "Plugin Test Collection". C is also in "Plugin Test Playlist". A is also in dev's "Private Test Playlist". */
 export const collectionMovie = (letter: 'A' | 'B' | 'C'): string => {
     const year = { A: 2010, B: 2011, C: 2012 }[letter]
     return `movies/Collection Movie ${letter} (${year})/Collection Movie ${letter} (${year}).webm`

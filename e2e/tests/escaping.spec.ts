@@ -1,20 +1,12 @@
 import { type Locator, type Page } from '@playwright/test'
 import { flatShowEpisode, sharedMovie, versionMovie } from '../lib/media'
-import { description, expectPlaying, groupEntries, openDetails, openPreview, popupTitle } from '../lib/player'
+import { description, expectNoScriptRan, expectPlaying, groupEntries, openDetails, openPreview, popupTitle, scriptName } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 // Any user who can name a playlist or edit metadata sets these texts. Other users' browsers show them.
 
-// Runs if parsed as HTML: src=x fails to load, so onerror fires.
-const scriptName = '<img src=x onerror=window.__xss=1> Name'
 const scriptDescription = 'Plot with <i>markup</i> <img src=x onerror=window.__xss=2>'
 const plainName = 'A<B & C &amp; D'
-
-/** Negative check: the broken image's error event needs a moment. */
-async function expectNoScriptRan(page: Page, where: string): Promise<void> {
-    await page.waitForTimeout(1000)
-    expect(await page.evaluate(() => (window as any).__xss), `script ran: ${where}`).toBeUndefined()
-}
 
 const entryName = (page: Page, itemId: string): Locator => page.locator(`#item-${itemId} .previewItemTitle .actionSheetItemText`)
 

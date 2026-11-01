@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: provision.sh 1010|1011|12
-# Sets up a server: wizard, user, API key, libraries, scan, BoxSet, playlist. Then saves a config snapshot (jf-reset.sh).
+# Sets up a server: wizard, users, API key, libraries, scan, BoxSet, playlists. Then saves a config snapshot (jf-reset.sh).
 # Safe to run again: starts from the last snapshot, existing parts are skipped. The server must run (jf-use.sh).
 # Writes credentials and ids to <v>/provision.json.
 # Endpoints and DTOs checked against jellyfin release-10.10.z, release-10.11.z and release-12.z.
@@ -24,6 +24,7 @@ user=dev
 pass=dev
 collection="Plugin Test Collection"
 playlist="Plugin Test Playlist"
+privatePlaylist="Private Test Playlist"
 
 auth='MediaBrowser Client="provision", Device="provision", DeviceId="jf-dev-provision", Version="1.0.0"'
 token=""
@@ -162,6 +163,31 @@ if [ -z "$playlistId" ]; then
     '{Name: $n, Ids: $ids, UserId: $u, MediaType: "Video"}')" | jq -r .Id)
 fi
 
+# Only its owner dev may see it. Holds movie A: no test of dev's groups lists containing playlists of that movie.
+privatePlaylistId=$(existing Playlist "$privatePlaylist")
+if [ -z "$privatePlaylistId" ]; then
+  echo "creating private playlist"
+  ids=$(id_of "movies/Collection Movie A (2010)/Collection Movie A (2010).webm" | jq -R . | jq -s .)
+  privatePlaylistId=$(api POST /Playlists "$(jq -n --arg n "$privatePlaylist" --arg u "$userId" --argjson ids "$ids" \
+    '{Name: $n, Ids: $ids, UserId: $u, MediaType: "Video", IsPublic: false}')" | jq -r .Id)
+fi
+
+# Non-admin users, password = name. viewer: all libraries. restricted: only Movies.
+add_user() { # <name>
+  local id
+  id=$(api GET /Users | jq -r --arg n "$1" '[.[] | select(.Name == $n)][0].Id // empty')
+  if [ -z "$id" ]; then
+    echo "creating user $1" >&2
+    id=$(api POST /Users/New "$(jq -n --arg n "$1" '{Name: $n, Password: $n}')" | jq -r .Id)
+  fi
+  echo "$id"
+}
+viewerId=$(add_user viewer)
+restrictedId=$(add_user restricted)
+moviesId=$(api GET /Library/VirtualFolders | jq -r '[.[] | select(.Name == "Movies")][0].ItemId')
+# Whole policy from the server: it has required fields.
+api POST "/Users/$restrictedId/Policy" "$(api GET "/Users/$restrictedId" | jq --arg m "$moviesId" '.Policy | .EnableAllFolders = false | .EnabledFolders = [$m]')"
+
 # Local Intros: intro videos come from /media/intros. LoadIntros creates one Video per file (provider id "prerolls.video")
 # and makes the first one the default intro. Safe to run again, known paths are kept.
 intros=07d86795-01f2-4d22-b174-cdc6056c3e7c
@@ -175,9 +201,11 @@ if api GET /Plugins | jq -e --arg id "${intros//-/}" 'any(.[]; .Id == $id)' >/de
 fi
 
 jq -n --arg port "$port" --arg user "$user" --arg pass "$pass" --arg userId "$userId" --arg apiKey "$apiKey" \
-  --arg collectionId "$collectionId" --arg playlistId "$playlistId" \
+  --arg collectionId "$collectionId" --arg playlistId "$playlistId" --arg privatePlaylistId "$privatePlaylistId" \
+  --arg viewerId "$viewerId" --arg restrictedId "$restrictedId" \
   '{port: ($port|tonumber), user: $user, password: $pass, userId: $userId, apiKey: $apiKey,
-    collectionId: $collectionId, playlistId: $playlistId}' > "$v/provision.json"
+    collectionId: $collectionId, playlistId: $playlistId, privatePlaylistId: $privatePlaylistId,
+    viewerId: $viewerId, restrictedId: $restrictedId}' > "$v/provision.json"
 
 echo "items:"
 jq -r '.Items | group_by(.Type)[] | "  \(.[0].Type): \(length)"' <<<"$items"

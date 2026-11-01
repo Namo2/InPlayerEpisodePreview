@@ -18,6 +18,8 @@ export class ProgramDataStore {
     private _programData: ProgramData
     private _viewToken: number = 0
     private _groupsCachedAt: number | null = null
+    
+    public finishedOnServerItemId: string | null = null
 
     constructor() {
         this._programData = {
@@ -142,17 +144,22 @@ export class ProgramDataStore {
         this.groups = this.groups.map(g => g.groupId === groupId ? { ...g, playedItemCount, totalItemCount, playedRuntimeTicks, totalRuntimeTicks } : g)
     }
 
-    public adjustGroupWatchStats(itemId: string, deltaPlayedCount: number, deltaPlayedRuntimeTicks: number): Group | undefined {
-        const group = this.groups.find(g => g.items.some(item => item.Id === itemId))
-        if (!group) return undefined
+    // An item can be listed in several groups. A group without a loaded count gets the current one from the server.
+    public adjustGroupWatchStats(itemId: string, deltaPlayedCount: number, deltaPlayedRuntimeTicks: number): Group[] {
+        const updatedGroups: Group[] = []
+        this.groups = this.groups.map(group => {
+            if (group.playedItemCount === UNKNOWN_WATCHED_COUNT || !group.items.some(item => item.Id === itemId))
+                return group
 
-        const updatedGroup: Group = {
-            ...group,
-            playedItemCount: group.playedItemCount + deltaPlayedCount,
-            playedRuntimeTicks: group.playedRuntimeTicks === UNKNOWN_WATCHED_COUNT ? UNKNOWN_WATCHED_COUNT : group.playedRuntimeTicks + deltaPlayedRuntimeTicks
-        }
-        this.groups = this.groups.map(g => g.groupId === group.groupId ? updatedGroup : g)
-        return updatedGroup
+            const updatedGroup: Group = {
+                ...group,
+                playedItemCount: group.playedItemCount + deltaPlayedCount,
+                playedRuntimeTicks: group.playedRuntimeTicks === UNKNOWN_WATCHED_COUNT ? UNKNOWN_WATCHED_COUNT : group.playedRuntimeTicks + deltaPlayedRuntimeTicks
+            }
+            updatedGroups.push(updatedGroup)
+            return updatedGroup
+        })
+        return updatedGroups
     }
 
     public updateItem(itemToUpdate: PreviewItem): void {

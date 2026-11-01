@@ -209,6 +209,8 @@ test.describe('user switch', () => {
 
         await jf.command(page, 'Stop')
         await page.waitForURL(url => !url.href.includes('/video'))
+        // A person logs out from a page that has loaded. The plugin's requests for this route could race the logout otherwise.
+        await page.waitForLoadState('networkidle')
         // A reload would clear what the plugin remembers in this tab, and this test would prove nothing.
         await page.evaluate(() => { (window as any).__sameTab = true })
         await page.evaluate(() => (window as any).Dashboard.logout())

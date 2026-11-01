@@ -9,6 +9,12 @@ export const isPreviewingOtherVersion = (itemId: string): boolean => {
     return !!playingVersionId && select.value !== playingVersionId
 }
 
+// True while an item shows a version other than itself. Not before its versions are loaded.
+export const isShowingOtherVersion = (itemId: string): boolean => {
+    const select = document.getElementById(`versionSelect-${itemId}`) as HTMLSelectElement | null
+    return !!select && !select.disabled && select.value !== itemId
+}
+
 export const getSelectedVersionRunTimeTicks = (itemId: string): number | undefined => {
     const select = document.getElementById(`versionSelect-${itemId}`) as HTMLSelectElement | null
     return Number(select?.selectedOptions[0]?.dataset.runTimeTicks) || undefined

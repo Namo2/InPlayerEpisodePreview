@@ -75,6 +75,11 @@ export class ListElementFactory {
         }
     }
 
+    // View moved on (e.g. back to the group list), or the popup is closed. A late answer has no list to go to then.
+    private isViewGone(parentDiv: HTMLElement, viewToken: number): boolean {
+        return !this.programDataStore.isCurrentView(viewToken) || !parentDiv.isConnected
+    }
+
     private createSpinnerElement(): HTMLElement {
         const spinner = document.createElement('div')
         spinner.classList.add('previewScrollSpinner')
@@ -106,8 +111,7 @@ export class ListElementFactory {
 
             try {
                 const { items, totalRecordCount: newTotalRecordCount } = await loadPage(totalLoaded)
-                // The view may have moved on (e.g. back to the group list) while this page was loading.
-                if (!this.programDataStore.isCurrentView(viewToken)) return
+                if (this.isViewGone(parentDiv, viewToken)) return
 
                 spinner.remove()
                 await this.createItemElements(items, parentDiv, totalLoaded)
@@ -136,8 +140,7 @@ export class ListElementFactory {
 
             try {
                 const { items } = await loadPage(newStartIndex)
-                // The view may have moved on (e.g. back to the group list) while this page was loading.
-                if (!this.programDataStore.isCurrentView(viewToken)) return
+                if (this.isViewGone(parentDiv, viewToken)) return
 
                 const scrollHeightBeforePrepend = parentDiv.scrollHeight
                 spinner.remove()
@@ -155,7 +158,7 @@ export class ListElementFactory {
         }
 
         const checkScrollPosition = (): void => {
-            if (!this.programDataStore.isCurrentView(viewToken)) {
+            if (this.isViewGone(parentDiv, viewToken)) {
                 parentDiv.removeEventListener('scroll', checkScrollPosition)
                 return
             }
@@ -184,8 +187,7 @@ export class ListElementFactory {
         initialOffset: number = 0
     ): Promise<void> {
         const firstPage = initialPage ?? await loadPage(0)
-        // The view may have moved on (e.g. back to the group list) while this page was loading.
-        if (!this.programDataStore.isCurrentView(viewToken)) return
+        if (this.isViewGone(parentDiv, viewToken)) return
 
         await this.createItemElements(firstPage.items, parentDiv, initialOffset)
 

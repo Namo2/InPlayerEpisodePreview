@@ -14,7 +14,7 @@ export class PlaybackHandler {
 
             const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.PLAY_MEDIA}`
                 .replace('{itemId}', itemId)
-                .replace('{ticks}', startPositionTicks.toString()),
+                .replace('{ticks}', Math.floor(startPositionTicks).toString()),
                 query)
 
             return await ApiClient.ajax({ type: 'GET', url })

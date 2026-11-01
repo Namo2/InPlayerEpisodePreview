@@ -1,5 +1,5 @@
 import { testShowEpisode } from '../lib/media'
-import { openPreview, playedCount, titleCount } from '../lib/player'
+import { groupEntries, openPreview, playedCount, popupTitle, titleCount } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 // Season 1: 8 episodes + special 0x01. Server state carries over between tests of one run, so counts are relative.
@@ -51,5 +51,27 @@ test('watched count includes changes made after the season was listed', async ({
     await page.reload()
     await jf.play(page, playing)
     await openPreview(page)
+    await expect(titleCount(page)).toHaveText(watchedCount(before + 1))
+})
+
+// Special 0x01 airs inside season 1, so it is listed in both groups.
+test('entry listed in two loaded groups: played toggle counts in the group on screen', async ({ page, jf }) => {
+    const special = await jf.itemId(testShowEpisode(0, 1))
+    await jf.setPlayed(special, false)
+    await jf.play(page, await jf.itemId(testShowEpisode(1, 4)))
+    await openPreview(page)
+
+    const pick = async (group: string): Promise<void> => {
+        await page.locator('#previewPopup .previewPopupTitle').click()
+        await groupEntries(page).filter({ hasText: group }).click()
+        await expect(popupTitle(page)).toHaveText(group)
+    }
+    await pick('Specials')
+    await expect(page.locator(`#playStateButton-${special}`)).toBeAttached()
+    await pick('Season 1')
+    const before = await playedCount(titleCount(page), seasonSize)
+
+    await page.locator(`#playStateButton-${special}`).click()
+    await expect.poll(async () => (await jf.userData(special)).Played, { message: 'played on the server' }).toBe(true)
     await expect(titleCount(page)).toHaveText(watchedCount(before + 1))
 })

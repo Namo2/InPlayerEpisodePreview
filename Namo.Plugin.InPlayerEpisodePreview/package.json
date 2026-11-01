@@ -4,10 +4,14 @@
   },
   "devDependencies": {
     "css-loader": "^7.1.5",
+    "minimizer-webpack-plugin": "^5.14.0",
     "style-loader": "^4.0.0",
     "ts-loader": "^9.6.2",
     "typescript": "^6.0.3",
     "webpack": "^5.112.1",
     "webpack-cli": "^7.2.3"
+  },
+  "dependencies": {
+    "dompurify": "^3.4.17"
   }
 }

@@ -1,4 +1,5 @@
 ﻿const path = require('path')
+const MinimizerPlugin = require('minimizer-webpack-plugin')
 
 module.exports = (env, argv) => {
     const projectRoot = __dirname
@@ -15,6 +16,14 @@ module.exports = (env, argv) => {
         },
         resolve: {
             extensions: [".ts", ".tsx", ".js"],
+        },
+        optimization: {
+            minimizer: [
+                new MinimizerPlugin({
+                    extractComments: false,
+                    minimizerOptions: { compress: { passes: 2 } }
+                })
+            ]
         },
         module: {
             rules: [

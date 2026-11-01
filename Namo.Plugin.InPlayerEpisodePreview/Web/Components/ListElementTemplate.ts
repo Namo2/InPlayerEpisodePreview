@@ -11,6 +11,7 @@ import {adjustWatchedCount, togglePlayedStateLocally, updateBlurDom} from "../Se
 import {ExpandedItemLayout} from "../Models/ExpandedItemLayout"
 import {carryPositionOver, VersionSelectTemplate} from "./VersionSelectTemplate"
 import {ItemVersion} from "../Models/PreviewData/ItemVersion"
+import {escapeHtml, sanitizeHtml} from "../Services/Html"
 
 // Shows/hides the "start playback" overlay for a rendered list item
 export const setItemOverlayActive = (itemId: string, isActive: boolean): void => {
@@ -122,7 +123,7 @@ export class ListElementTemplate extends BaseTemplate {
                 <button class="listItem previewItemTitle${indexNumber ? '' : ' previewItemTitle-noIndex'}" type="button">
                     ${indexNumber}
                     <div class="listItemBody actionsheetListItemBody">
-                        <span class="actionSheetItemText">${this.item.Name}</span>
+                        <span class="actionSheetItemText">${escapeHtml(this.item.Name)}</span>
                     </div>
                 </button>
                 <div class="previewQuickActionContainer flex">
@@ -170,7 +171,7 @@ export class ListElementTemplate extends BaseTemplate {
         // language=HTML
         const descriptionBlock: string = `
             <span class="previewItemDescription ${this.programDataStore.pluginSettings.BlurDescription && shouldBlur ? 'blur' : ''}">
-                ${this.item.Description ?? ''}
+                ${sanitizeHtml(this.item.Description)}
             </span>
             <button type="button" class="previewItemReadMoreButton hide">Show more</button>
         `
@@ -379,7 +380,7 @@ export class ListElementTemplate extends BaseTemplate {
         const description = element.querySelector('.previewItemDescription')
         const content = element.querySelector('.previewListItemContent')
         if (description && content) {
-            description.innerHTML = displayItem.Description ?? ''
+            description.innerHTML = sanitizeHtml(displayItem.Description)
             applyDescriptionReadMore(content)
         }
 

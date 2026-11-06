@@ -19,6 +19,7 @@ export type PluginSettings = {
     AutoClosePreview: boolean,
     ShowAlternateVersions: boolean,
     LogLevel: LogLevel,
+    DisablePlayQueue: boolean,
 }
 
 export const DefaultPluginSettings: PluginSettings = {
@@ -37,4 +38,5 @@ export const DefaultPluginSettings: PluginSettings = {
     AutoClosePreview: true,
     ShowAlternateVersions: true,
     LogLevel: LogLevel.Information,
+    DisablePlayQueue: false,
 }

@@ -179,8 +179,9 @@ test('two users on one season: each sees their own played state and count', asyn
     expect(await playedCount(viewer)).toBe(viewerBefore + 1)
 })
 
-test('Play Queue group of another user: refused', async ({ page, jf, asUser }) => {
+test('Play Queue group of another user: refused', async ({ page, jf, asUser, playQueue }) => {
     const queue = await Promise.all([testShowEpisode(1, 5), testShowEpisode(2, 3), testShowEpisode(1, 2)].map(p => jf.itemId(p)))
+    await playQueue.enable()
     await page.goto('/web/')
     await jf.play(page, queue)
     await jf.next(page)
@@ -360,9 +361,10 @@ test.describe('as a restricted user in the browser', () => {
         expect(await jf.names(await listedIds(page))).toEqual(['Shared Movie One', 'Shared Movie Three', 'Shared Movie Two'])
     })
 
-    test('queue with an additional part: listed after its video, starting an entry keeps the queue', async ({ page, jf }) => {
+    test('queue with an additional part: listed after its video, starting an entry keeps the queue', async ({ page, jf, playQueue }) => {
         const [first, stacked, last] = await Promise.all([collectionMovie('A'), partMovie, collectionMovie('B')].map(p => jf.itemId(p)))
         const secondPart = await jf.additionalPart(stacked)
+        await playQueue.enable()
         await page.goto('/web/')
         await jf.play(page, [first, stacked, last])
         await jf.next(page)
@@ -376,8 +378,9 @@ test.describe('as a restricted user in the browser', () => {
         expect(await jf.nowPlaying(page)).toBe(stacked)
     })
 
-    test('queue with an item from another library: not listed', async ({ page, jf }) => {
+    test('queue with an item from another library: not listed', async ({ page, jf, playQueue }) => {
         const [first, second, hidden] = await Promise.all([collectionMovie('A'), collectionMovie('B'), testShowEpisode(1, 1)].map(p => jf.itemId(p)))
+        await playQueue.enable()
         await page.goto('/web/')
         await jf.play(page, [first, second, hidden])
         await jf.next(page)

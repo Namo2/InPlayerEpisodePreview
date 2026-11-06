@@ -123,7 +123,8 @@ async function listAfterOtherMovies(page: Page, jf: Jellyfin, movie: string): Pr
 }
 
 // Jellyfin v12 saves progress on the played version, 10.x on the primary.
-test('▶ on a collapsed entry resumes at the saved position, on the version that holds it', async ({ page, jf, server }) => {
+test('▶ on a collapsed entry resumes at the saved position, on the version that holds it', async ({ page, jf, server, playQueue }) => {
+    await playQueue.enable()
     const { movie, fourK } = await versionsWithoutProgress(page, jf)
     const saved = server === '12' ? fourK : movie
     await jf.setPosition(saved, 40)
@@ -137,7 +138,8 @@ test('▶ on a collapsed entry resumes at the saved position, on the version tha
     if (server === '12') expect((await jf.session(page)).PlayState?.MediaSourceId).toBe(fourK)
 })
 
-test('▶ on a collapsed entry without a saved position starts from the beginning', async ({ page, jf, server }) => {
+test('▶ on a collapsed entry without a saved position starts from the beginning', async ({ page, jf, server, playQueue }) => {
+    await playQueue.enable()
     const { movie } = await versionsWithoutProgress(page, jf)
 
     await listAfterOtherMovies(page, jf, movie)
@@ -149,7 +151,8 @@ test('▶ on a collapsed entry without a saved position starts from the beginnin
     if (server === '12') expect((await jf.session(page)).PlayState?.MediaSourceId).toBe(movie)
 })
 
-test('ShowAlternateVersions off: no select, ▶ resumes the version that holds the position, the bar uses its runtime', async ({ page, jf, pluginConfig, server }) => {
+test('ShowAlternateVersions off: no select, ▶ resumes the version that holds the position, the bar uses its runtime', async ({ page, jf, pluginConfig, server, playQueue }) => {
+    await playQueue.enable()
     await pluginConfig.set({ ShowAlternateVersions: false })
     const { movie, fourK } = await versionsWithoutProgress(page, jf)
     const [saved, runtimeSeconds] = server === '12' ? [fourK, 90] : [movie, 60]

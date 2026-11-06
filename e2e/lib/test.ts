@@ -10,6 +10,11 @@ export interface PluginConfig {
     set(patch: Record<string, unknown>): Promise<void>
 }
 
+export interface PlayQueue {
+    /** Turns the "Play Queue" group on in the frontend. The server sends DisablePlayQueue: true, no plugin option. Call before page.goto. */
+    enable(): Promise<void>
+}
+
 export const test = base.extend<{
     server: string
     jf: Jellyfin
@@ -17,6 +22,7 @@ export const test = base.extend<{
     /** Plugin errors a test causes on purpose. Everything else in the browser fails the test. */
     allowedPluginErrors: RegExp[]
     pluginConfig: PluginConfig
+    playQueue: PlayQueue
     asUser: (user: TestUser) => Promise<UserClient>
 }, { provision: Provision }>({
     cinemaMode: [false, { option: true }],
@@ -68,6 +74,14 @@ export const test = base.extend<{
         })
         if (changed) await jf.api('POST', path, original)
     },
+    playQueue: async ({ page }, use) => use({
+        enable: async () => {
+            await page.route(/\/InPlayerPreview\/PluginSettings/, async route => {
+                const response = await route.fetch()
+                await route.fulfill({ response, json: { ...await response.json(), DisablePlayQueue: false } })
+            })
+        },
+    }),
 })
 
 export { expect }

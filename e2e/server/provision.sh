@@ -25,6 +25,7 @@ pass=dev
 collection="Plugin Test Collection"
 playlist="Plugin Test Playlist"
 privatePlaylist="Private Test Playlist"
+folderPlaylist="Folder Test Playlist"
 
 auth='MediaBrowser Client="provision", Device="provision", DeviceId="jf-dev-provision", Version="1.0.0"'
 token=""
@@ -115,6 +116,7 @@ library() { # <name> <collectionType> <path> <item types...>
 library "Shows" tvshows /media/shows Series Season Episode
 library "Movies" movies /media/movies Movie
 library "Home Videos" homevideos /media/homevideos Video
+library "Folder Videos" homevideos /media/folders Video
 
 # POST /Library/Refresh only queues the scan task. Done = idle again with a new end time.
 scan_task() { api GET /ScheduledTasks | jq -c '.[] | select(.Key == "RefreshLibrary") | {State, End: .LastExecutionResult.EndTimeUtc, Status: .LastExecutionResult.Status}'; }
@@ -172,6 +174,16 @@ if [ -z "$privatePlaylistId" ]; then
     '{Name: $n, Ids: $ids, UserId: $u, MediaType: "Video", IsPublic: false}')" | jq -r .Id)
 fi
 
+# Holds Shared Movie Three: a movie with folder siblings in a playlist (DisplayMovieFolderSiblings).
+# Not One: a test counts the groups of a playlist with One.
+folderPlaylistId=$(existing Playlist "$folderPlaylist")
+if [ -z "$folderPlaylistId" ]; then
+  echo "creating folder playlist"
+  ids=$(id_of "movies/Shared Folder/Shared Movie Three (2017).webm" | jq -R . | jq -s .)
+  folderPlaylistId=$(api POST /Playlists "$(jq -n --arg n "$folderPlaylist" --arg u "$userId" --argjson ids "$ids" \
+    '{Name: $n, Ids: $ids, UserId: $u, MediaType: "Video"}')" | jq -r .Id)
+fi
+
 # Non-admin users, password = name. viewer: all libraries. restricted: only Movies.
 add_user() { # <name>
   local id
@@ -202,10 +214,10 @@ fi
 
 jq -n --arg port "$port" --arg user "$user" --arg pass "$pass" --arg userId "$userId" --arg apiKey "$apiKey" \
   --arg collectionId "$collectionId" --arg playlistId "$playlistId" --arg privatePlaylistId "$privatePlaylistId" \
-  --arg viewerId "$viewerId" --arg restrictedId "$restrictedId" \
+  --arg folderPlaylistId "$folderPlaylistId" --arg viewerId "$viewerId" --arg restrictedId "$restrictedId" \
   '{port: ($port|tonumber), user: $user, password: $pass, userId: $userId, apiKey: $apiKey,
     collectionId: $collectionId, playlistId: $playlistId, privatePlaylistId: $privatePlaylistId,
-    viewerId: $viewerId, restrictedId: $restrictedId}' > "$v/provision.json"
+    folderPlaylistId: $folderPlaylistId, viewerId: $viewerId, restrictedId: $restrictedId}' > "$v/provision.json"
 
 echo "items:"
 jq -r '.Items | group_by(.Type)[] | "  \(.[0].Type): \(length)"' <<<"$items"

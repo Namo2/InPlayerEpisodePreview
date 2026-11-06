@@ -126,7 +126,7 @@ interface Session {
     Id: string
     SupportsRemoteControl: boolean
     NowPlayingItem?: { Id: string }
-    PlayState?: { PositionTicks?: number, MediaSourceId?: string, IsPaused?: boolean }
+    PlayState?: { PositionTicks?: number, MediaSourceId?: string, IsPaused?: boolean, PlaybackOrder?: 'Default' | 'Shuffle' }
     /** 10.x updates it with every progress report, Jellyfin v12 only on playback stop. */
     NowPlayingQueue?: { Id: string, PlaylistItemId: string }[]
 }
@@ -247,11 +247,14 @@ export class Jellyfin {
      * Starts playback in the browser through the remote control API, like casting from another client.
      * Several ids play as a queue in that order. A single episode id gets expanded by the server to the rest of its series.
      * Pauses once it plays: tests run slow on 1 vCPU, a 60 s clip would end and the next episode would start mid-test.
+     * startIndex: queue entry to start at.
      */
-    async play(page: Page, itemIds: string | string[], { pause = true, mediaSourceId }: { pause?: boolean, mediaSourceId?: string } = {}): Promise<void> {
+    async play(page: Page, itemIds: string | string[],
+        { pause = true, mediaSourceId, startIndex }: { pause?: boolean, mediaSourceId?: string, startIndex?: number } = {}): Promise<void> {
         const { src } = await videoState(page)
         const version = mediaSourceId ? `&mediaSourceId=${mediaSourceId}` : ''
-        await this.sendPlay(page, `playCommand=PlayNow&itemIds=${[itemIds].flat().join(',')}${version}`)
+        const start = startIndex === undefined ? '' : `&startIndex=${startIndex}`
+        await this.sendPlay(page, `playCommand=PlayNow&itemIds=${[itemIds].flat().join(',')}${version}${start}`)
         // Second play on one page: old video keeps its time and paused state until the new one loads. A Pause before that gets lost.
         await expect.poll(async () => (await videoState(page)).src, { message: 'new video loaded' }).not.toBe(src)
         await this.whilePlaying(page, pause)
@@ -261,7 +264,11 @@ export class Jellyfin {
     async next(page: Page, { pause = true }: { pause?: boolean } = {}): Promise<void> {
         const before = await this.nowPlaying(page)
         await this.command(page, 'NextTrack')
-        await expect.poll(() => this.nowPlaying(page), { message: 'next queue entry' }).not.toBe(before)
+        // Between two entries the session has no item for a moment.
+        await expect.poll(async () => {
+            const playing = await this.nowPlaying(page)
+            return playing !== undefined && playing !== before
+        }, { message: 'next queue entry' }).toBe(true)
         await this.whilePlaying(page, pause)
     }
 

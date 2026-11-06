@@ -1,14 +1,52 @@
-import { collectionMovie, partMovie, testShowEpisode } from '../lib/media'
-import { isSelected, listedIds, listEntries, openPreview, playButton, popupTitle, reloadWebClient } from '../lib/player'
+import { type Locator, type Page } from '@playwright/test'
+import { type Jellyfin } from '../lib/jellyfin'
+import { collectionMovie, partMovie, sharedMovie, testShowEpisode, versionMovie } from '../lib/media'
+import {
+    expectPlaying, holdRequests, isSelected, listedIds, listEntries, openDetails, openPreview, playButton, popupTitle, reloadWebClient,
+    scrollList,
+} from '../lib/player'
 import { expect, test } from '../lib/test'
 
 // 12 stores the session's queue only on playback stop (jellyfin a3b2b9c07f), the first entry still sees the old queue.
 // So the tests check from the second entry on, where all versions have it.
 
-test.beforeEach(async ({ page, playQueue }, testInfo) => {
+test.beforeEach(async ({ page, jf, playQueue }, testInfo) => {
     if (!testInfo.title.startsWith('DisablePlayQueue')) await playQueue.enable()
     await page.goto('/web/')
+    // Earlier tests can leave a source playlist for this device.
+    await jf.clearSourceCollection(page, jf.provision.userId)
 })
+
+/** Test Show, not in series order. Entries 5 and 6 come from different seasons: the season cached for entry 5 lacks entry 6. */
+const shuffledEpisodes: [number, number][] = [[2, 1], [1, 3], [2, 4], [1, 1], [1, 7], [2, 2], [1, 5], [2, 5]]
+
+const groupIds = (page: Page): Locator => page.locator('#popupContentContainer [id^="group-"]')
+const openGroupList = (page: Page): Promise<void> => page.locator('#previewPopup .previewPopupTitle h1').click()
+const groupNames = async (page: Page): Promise<string[]> =>
+    (await groupIds(page).locator('.actionSheetItemText').allTextContents()).sort()
+/** Numbers in the entries' title rows, in list order. */
+const entryNumbers = (page: Page): Promise<string[]> => listEntries(page).evaluateAll(entries =>
+    entries.map(entry => entry.querySelector('.previewItemTitle > span')?.textContent ?? ''))
+
+/** Scrolls the list until it holds that many entries. One scroll near an end loads one page. */
+async function scrollUntil(page: Page, to: 'end' | 'start', count: number): Promise<void> {
+    for (let i = 0; i < 8 && await listEntries(page).count() < count; i++) {
+        await scrollList(page, to)
+        await page.waitForTimeout(300)
+    }
+    await expect(listEntries(page)).toHaveCount(count)
+}
+
+/** The plugin's answer for an item of the playing session. The frontend's groups cache can't answer it. */
+const previewGroupNames = (page: Page, itemId: string): Promise<string[]> => page.evaluate(async itemId => {
+    const api = (window as any).ApiClient
+    const url = api.getUrl(`/InPlayerPreview/Users/${api.getCurrentUserId()}/${api.deviceId()}/Items/${itemId}/PreviewData`, { includePlayQueue: true })
+    const data: { Groups: { GroupName: string }[] } = await api.ajax({ type: 'GET', url, dataType: 'json' })
+    return data.Groups.map(g => g.GroupName)
+}, itemId)
+
+const sessionQueue = async (page: Page, jf: Jellyfin): Promise<string[]> =>
+    ((await jf.session(page)).NowPlayingQueue ?? []).map(q => q.Id)
 
 test('DisablePlayQueue from the server: queue in another order keeps the season', async ({ page, jf }) => {
     const queue = await Promise.all([testShowEpisode(1, 5), testShowEpisode(2, 3), testShowEpisode(1, 2)].map(p => jf.itemId(p)))
@@ -119,6 +157,8 @@ test('second part of a movie playing: listed and selected', async ({ page, jf })
 // PlayNow loads the items by id, so a duplicate id gets lost. PlayLast appends a second copy.
 test('same item twice in the queue: each copy expands and starts on its own', async ({ page, jf, server }) => {
     test.fail(true, 'Known bug: both copies get the id item-<id>. Click and ▶ handlers bind to the first copy only. A click on the second copy closes the popup.')
+    await page.clock.install()
+    await reloadWebClient(page)
     const [a, b] = await Promise.all([collectionMovie('A'), collectionMovie('B')].map(p => jf.itemId(p)))
     await jf.play(page, [a, b])
     await jf.api('POST', `/Sessions/${(await jf.session(page)).Id}/Playing?playCommand=PlayLast&itemIds=${a}`)
@@ -129,6 +169,8 @@ test('same item twice in the queue: each copy expands and starts on its own', as
     await jf.next(page)
     expect(await jf.nowPlaying(page)).toBe(b)
 
+    // 10.x listed the queue for the first entry, without the copy. The groups cache keeps that for 5 minutes.
+    await page.clock.fastForward('05:01')
     await openPreview(page)
     await expect(popupTitle(page)).toHaveText('Play Queue')
     expect(await listedIds(page)).toEqual([a, b, a])
@@ -158,4 +200,210 @@ test('queue: second entry in the same season as the first', async ({ page, jf, s
     await openPreview(page)
     await expect(popupTitle(page)).toHaveText('Play Queue')
     expect(await listedIds(page)).toEqual(queue)
+})
+
+test('queue in series order: the season, not "Play Queue"', async ({ page, jf }) => {
+    // The order check skips what the queue leaves out, e.g. the specials between the seasons.
+    const queue = await Promise.all([testShowEpisode(1, 5), testShowEpisode(2, 3), testShowEpisode(2, 5)].map(p => jf.itemId(p)))
+    await jf.play(page, queue)
+    await jf.next(page)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Season 2')
+    // 0x02 and 2x01 to 2x05.
+    await expect(listEntries(page)).toHaveCount(6)
+    await expect(isSelected(page, queue[1])).toBeAttached()
+})
+
+test('a movie played alone after a "Play Queue": its own group', async ({ page, jf }) => {
+    const [a, b] = await Promise.all([collectionMovie('A'), collectionMovie('B')].map(p => jf.itemId(p)))
+    await jf.play(page, [b, a])
+    await jf.next(page)
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+
+    // Stop first. A new video view drops the cached groups.
+    await jf.command(page, 'Stop')
+    await page.waitForURL(url => !url.href.includes('/video'))
+    await jf.play(page, a)
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Search Collections/Playlists')
+    expect(await listedIds(page)).toEqual([a])
+})
+
+test('reopen after ▶ in the "Play Queue": still the queue, the started entry selected', async ({ page, jf }) => {
+    const queue = await Promise.all([testShowEpisode(1, 5), testShowEpisode(2, 3), testShowEpisode(1, 2), testShowEpisode(2, 1)].map(p => jf.itemId(p)))
+    await jf.play(page, queue)
+    await jf.next(page)
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+    await playButton(page, queue[2]).click()
+    await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(queue[2])
+    await expect(page.locator('#previewPopup')).toHaveCount(0)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+    expect(await listedIds(page)).toEqual(queue)
+    await expect(isSelected(page, queue[2])).toBeAttached()
+})
+
+test('paging with EpisodePageSize 2: window around the playing entry, numbered by position', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ EpisodePageSize: 2 })
+    await reloadWebClient(page)
+    const queue = await Promise.all(shuffledEpisodes.map(([season, episode]) => jf.itemId(testShowEpisode(season, episode))))
+    // The list loads the first page by itself once it shows. Held, so the window shows alone.
+    const releaseFirstPage = await holdRequests(page, url => url.pathname.endsWith('/Items')
+        && url.searchParams.get('startIndex') === '0' && url.searchParams.get('limit') === '2')
+    await jf.play(page, queue, { startIndex: 4 })
+    await jf.next(page)
+    expect(await jf.nowPlaying(page)).toBe(queue[5])
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+    await expect(isSelected(page, queue[5])).toBeAttached()
+    // Page 3 of 4 and one page on each side.
+    expect(await listedIds(page)).toEqual(queue.slice(2))
+    releaseFirstPage()
+    await scrollUntil(page, 'start', 8)
+    expect(await listedIds(page)).toEqual(queue)
+    expect(await entryNumbers(page)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8'])
+})
+
+// Pins today's behaviour. The queue group counts as a source collection, so the search runs for the playing movie.
+test('movie C in a "Play Queue": the group list adds its collection and playlist', async ({ page, jf }) => {
+    const queue = await Promise.all([collectionMovie('A'), collectionMovie('C'), collectionMovie('B')].map(p => jf.itemId(p)))
+    await jf.play(page, queue)
+    await jf.next(page)
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+
+    await openGroupList(page)
+    await expect(groupIds(page)).toHaveCount(3)
+    expect(await groupNames(page)).toEqual(['Play Queue', 'Plugin Test Collection', 'Plugin Test Playlist'])
+
+    await groupIds(page).filter({ hasText: 'Plugin Test Collection' }).click()
+    await expect(popupTitle(page)).toHaveText('Plugin Test Collection')
+    expect(await jf.names(await listedIds(page))).toEqual(['Collection Movie A', 'Collection Movie B', 'Collection Movie C'])
+})
+
+test('Shuffle on a playlist page: "Play Queue" in the shuffled order instead of the playlist', async ({ page, jf, server }) => {
+    test.fail(server === '12', 'Known bug on 12: the popup reuses the group cached for the first entry, which got no queue group because of the stale '
+        + 'session queue. That group holds every entry. The server answer is right.')
+    const { Items } = await jf.api<{ Items: { Id: string }[] }>('GET', `/Playlists/${jf.provision.playlistId}/Items?userId=${jf.provision.userId}`)
+    const playlist = Items.map(i => i.Id)
+    await openDetails(page, jf.provision.playlistId)
+    await page.locator('.btnShuffle:visible').click()
+    await expectPlaying(page)
+    await jf.next(page)
+
+    // Each version has the queue from the second entry on.
+    const queue = await sessionQueue(page, jf)
+    expect([...queue].sort()).toEqual([...playlist].sort())
+    test.skip(queue.join() === playlist.join(), 'Shuffle kept the playlist order, the playlist is right then')
+
+    const playing = (await jf.nowPlaying(page))!
+    expect(await previewGroupNames(page, playing), 'server answer').toEqual(['Play Queue'])
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+    expect(await listedIds(page)).toEqual(queue)
+    await expect(isSelected(page, playing)).toBeAttached()
+})
+
+// jellyfin-web asks for a collection's items without a sort order. 12 answers in name order, 10.x by release date, like the plugin's list.
+// Here the two orders differ.
+test('Play on a collection page: the collection if the play order is the same, else "Play Queue"', async ({ page, jf, server }) => {
+    test.fail(server === '12', 'Known bug on 12: the popup reuses the group cached for the first entry, which got no queue group because of the stale '
+        + 'session queue. That group holds every entry. The server answer is right.')
+    const [one, two, three] = await Promise.all([sharedMovie('One'), sharedMovie('Two'), sharedMovie('Three')].map(p => jf.itemId(p)))
+    const { Id: collectionId } = await jf.api<{ Id: string }>('POST', `/Collections?name=Order%20Test%20Collection&ids=${two},${three},${one}`)
+    try {
+        await openDetails(page, collectionId)
+        await page.locator('.btnPlay:visible').click()
+        await expectPlaying(page)
+        await jf.next(page)
+
+        const queue = await sessionQueue(page, jf)
+        expect(queue).toEqual(server === '12' ? [one, three, two] : [one, two, three])
+        const title = server === '12' ? 'Play Queue' : 'Order Test Collection'
+        expect(await previewGroupNames(page, queue[1]), 'server answer').toEqual([title])
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText(title)
+        expect(await listedIds(page)).toEqual(queue)
+    } finally {
+        await jf.api('DELETE', `/Items/${collectionId}`)
+    }
+})
+
+test('version switch in the "Play Queue": the queue goes on', async ({ page, jf }) => {
+    const queue = await Promise.all([collectionMovie('A'), versionMovie, collectionMovie('B')].map(p => jf.itemId(p)))
+    const movie = queue[1]
+    await jf.play(page, queue)
+    await jf.next(page)
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+
+    const select = page.locator(`#versionRow-${movie} select`)
+    await expect(select).toBeEnabled()
+    const playing = await select.inputValue()
+    const other = (await select.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).find(v => v !== playing)!
+    await select.selectOption(other)
+    await page.locator(`#versionRow-${movie} .previewVersionPlayButton`).click()
+    await expect.poll(async () => (await jf.session(page)).PlayState?.MediaSourceId, { message: 'playing version' }).toBe(other)
+    await expect(page.locator('#previewPopup')).toHaveCount(0)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+    await expect(isSelected(page, movie)).toBeAttached()
+    await jf.next(page)
+    expect(await jf.nowPlaying(page)).toBe(queue[2])
+})
+
+test('queue grows after listing (PlayLast): the open list pages on from its snapshot', async ({ page, jf, pluginConfig, server }) => {
+    await pluginConfig.set({ EpisodePageSize: 3 })
+    await reloadWebClient(page)
+    const queue = await Promise.all(shuffledEpisodes.map(([season, episode]) => jf.itemId(testShowEpisode(season, episode))))
+    const added = await jf.itemId(collectionMovie('A'))
+    // The list asks for the last page by itself once it shows. Held until the queue grew.
+    const releaseLastPage = await holdRequests(page, url => url.pathname.endsWith('/Items') && url.searchParams.get('startIndex') === '6')
+    await jf.play(page, queue)
+    await jf.next(page)
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+    // Pages 1 and 2 of 3.
+    await expect(listEntries(page)).toHaveCount(6)
+
+    await jf.api('POST', `/Sessions/${(await jf.session(page)).Id}/Playing?playCommand=PlayLast&itemIds=${added}`)
+    // 10.x stores the longer queue with the next report. 12 stores it only on stop, then this test checks less.
+    if (server === '12') await page.waitForTimeout(1000)
+    else await expect.poll(async () => (await sessionQueue(page, jf)).length, { message: 'queue grew' }).toBe(9)
+    releaseLastPage()
+    await scrollUntil(page, 'end', 8)
+    await page.waitForTimeout(1000)
+    expect(await listedIds(page)).toEqual(queue)
+})
+
+// jellyfin-web reports the shuffle toggle without the queue. The server keeps the old order.
+test('shuffle toggled in the player: the list stays in series order', async ({ page, jf, server }) => {
+    const first = await jf.itemId(testShowEpisode(1, 1))
+    // A single episode id plays the rest of its series, in order.
+    await jf.play(page, first)
+    // 10.x has it from the start report.
+    const inOrder = await sessionQueue(page, jf)
+    await jf.api('POST', `/Sessions/${(await jf.session(page)).Id}/Command`, { Name: 'SetShuffleQueue', Arguments: { ShuffleMode: 'Shuffle' } })
+    if (server === '12') await expect.poll(async () => (await jf.session(page)).PlayState?.PlaybackOrder, { message: 'shuffle on' }).toBe('Shuffle')
+    // jellyfin-web 10.x reports ShuffleMode, a field the server doesn't read. Nothing to wait for.
+    else await page.waitForTimeout(2000)
+
+    expect(await previewGroupNames(page, first), 'server answer').toEqual(['Specials', 'Season 1', 'Season 2'])
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Season 1')
+    await expect(isSelected(page, first)).toBeAttached()
+
+    if (server !== '12') {
+        // The toggle took effect: the next start reports the shuffled queue.
+        await jf.next(page)
+        const shuffled = await sessionQueue(page, jf)
+        expect([...shuffled].sort()).toEqual([...inOrder].sort())
+        expect(shuffled).not.toEqual(inOrder)
+    }
 })

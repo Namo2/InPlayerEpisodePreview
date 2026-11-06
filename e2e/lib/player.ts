@@ -117,3 +117,27 @@ export async function scrollList(page: Page, to: 'end' | 'start'): Promise<void>
         list.scrollTop = to === 'end' ? list.scrollHeight : 0
     }, to)
 }
+
+/** Holds matching requests until the returned function gets called. */
+export async function holdRequests(page: Page, url: RegExp | ((url: URL) => boolean)): Promise<() => void> {
+    let release = (): void => {}
+    const released = new Promise<void>(resolve => { release = resolve })
+    await page.route(url, async route => {
+        await released
+        await route.continue()
+    })
+    return release
+}
+
+/** Answers matching requests with 500 until the returned function gets called. */
+export async function failRequests(page: Page, url: RegExp | ((url: URL) => boolean)): Promise<() => void> {
+    let failing = true
+    await page.route(url, async route => {
+        if (failing) await route.fulfill({ status: 500, body: 'e2e: failed on purpose' })
+        else await route.continue()
+    })
+    return () => { failing = false }
+}
+
+/** Time for a late answer to reach the plugin. The page fixture fails the test if the plugin logs an error then. */
+export const letLateAnswerArrive = (page: Page): Promise<void> => page.waitForTimeout(1500)

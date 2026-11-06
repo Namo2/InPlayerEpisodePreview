@@ -19,7 +19,10 @@ export const test = base.extend<{
     server: string
     jf: Jellyfin
     cinemaMode: boolean
-    /** Plugin errors a test causes on purpose. Everything else in the browser fails the test. */
+    /**
+     * Plugin errors a test causes on purpose. Everything else in the browser fails the test.
+     * test.use reads an array of two as [value, options]. Join two patterns into one RegExp.
+     */
     allowedPluginErrors: RegExp[]
     pluginConfig: PluginConfig
     playQueue: PlayQueue

@@ -1,3 +1,5 @@
+import { type Page } from '@playwright/test'
+import { type Jellyfin, videoState } from '../lib/jellyfin'
 import { collectionMovie, homeVideo, longShowEpisode, testShowEpisode } from '../lib/media'
 import { expectPlaying, isSelected, listedIds, listEntries, openDetails, openPreview, popupTitle } from '../lib/player'
 import { expect, test } from '../lib/test'
@@ -25,6 +27,59 @@ test('playlist details page, Play: playlist is the group, first entry selected',
     await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
     expect(await jf.names(await listedIds(page))).toEqual(['Collection Movie C', 'Episode 1x02', 'Episode 2x01', 'Clip 1'])
     await expect(isSelected(page, await jf.itemId(collectionMovie('C')))).toBeAttached()
+})
+
+test('collection details page, Play: collection is the group, first movie selected', async ({ page, jf }) => {
+    await openDetails(page, jf.provision.collectionId)
+    await page.locator('.btnPlay:visible').click()
+    await expectPlaying(page)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Collection')
+    expect(await jf.names(await listedIds(page))).toEqual(['Collection Movie A', 'Collection Movie B', 'Collection Movie C'])
+    await expect(isSelected(page, await jf.itemId(collectionMovie('A')))).toBeAttached()
+})
+
+test('episode details page with a saved position, Play: resumes there, its season', async ({ page, jf }) => {
+    const episode = await jf.itemId(testShowEpisode(2, 5))
+    await jf.setPlayed(episode, false)
+    await jf.setPosition(episode, 20)
+    try {
+        await openDetails(page, episode)
+        // Play resumes when the item has a position. Replay starts from the beginning.
+        await page.locator('.btnPlay:visible').click()
+        await expectPlaying(page)
+        await expect.poll(async () => (await videoState(page)).time, { message: 'resumed position' }).toBeGreaterThanOrEqual(19)
+
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Season 2')
+        await expect(isSelected(page, episode)).toBeAttached()
+    } finally {
+        await jf.setPosition(episode, 0)
+    }
+})
+
+test('Continue Watching card on the home page: resumes there, its season', async ({ page, jf }) => {
+    const episode = await jf.itemId(testShowEpisode(2, 4))
+    await jf.setPlayed(episode, false)
+    await jf.setPosition(episode, 20)
+    try {
+        await page.goto('/web/')
+        // Continue Watching and Next Up both hold it. Both resume.
+        const card = page.locator(`.card[data-id="${episode}"]:visible`).first()
+        await expect(card).toBeVisible()
+        await page.waitForLoadState('networkidle')
+        await card.hover()
+        await card.locator('.cardOverlayFab-primary').click()
+        await expectPlaying(page)
+        await expect.poll(async () => (await videoState(page)).time, { message: 'resumed position' }).toBeGreaterThanOrEqual(19)
+
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Season 2')
+        await expect(isSelected(page, episode)).toBeAttached()
+    } finally {
+        await jf.setPosition(episode, 0)
+    }
 })
 
 test('playlist details page, click on an entry: playlist is the group, that entry selected', async ({ page, jf }) => {
@@ -74,6 +129,45 @@ test('playlists library, play button on the playlist card: playlist is the group
     await expect(isSelected(page, await jf.itemId(collectionMovie('C')))).toBeAttached()
 })
 
+/** Opens the library of that type from the home page, through its card. */
+async function openLibrary(page: Page, jf: Jellyfin, collectionType: string): Promise<void> {
+    const { Items } = await jf.api<{ Items: { Id: string, CollectionType?: string }[] }>('GET', `/UserViews?userId=${jf.provision.userId}`)
+    const view = Items.find(v => v.CollectionType === collectionType)!
+    await page.goto('/web/')
+    await page.locator(`.card[data-id="${view.Id}"]:visible`).click()
+}
+
+test('collections library, play button on the collection card: collection is the group', async ({ page, jf }) => {
+    await openLibrary(page, jf, 'boxsets')
+    const card = page.locator(`.card[data-id="${jf.provision.collectionId}"]:visible`)
+    await expect(card).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await card.hover()
+    await card.locator('.cardOverlayFab-primary').click()
+    await expectPlaying(page)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Collection')
+    await expect(isSelected(page, await jf.itemId(collectionMovie('A')))).toBeAttached()
+})
+
+// The card links to the details page with serverId after the id.
+test('playlist reached through its card, then Play: playlist is the group', async ({ page, jf }) => {
+    await openLibrary(page, jf, 'playlists')
+    const card = page.locator(`.card[data-id="${jf.provision.playlistId}"]:visible`)
+    await expect(card).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await card.locator('.cardText').first().click()
+    await page.waitForURL(url => url.hash.includes(`id=${jf.provision.playlistId}`) && url.hash.includes('serverId='))
+    await expect(page.locator('.btnPlay:visible').first()).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await page.locator('.btnPlay:visible').click()
+    await expectPlaying(page)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+})
+
 test('series details page, Shuffle: queue shows as "Play Queue", playing entry selected', async ({ page, jf, server, playQueue }, testInfo) => {
     test.skip(server === '12', 'Queue group on 12 comes from the second entry on, and a one-season show then hits the pinned groups cache bug (queue.spec.ts).')
 
@@ -116,6 +210,42 @@ test.describe('source playlist gets cleared', () => {
         expect(await listedIds(page)).toEqual([member])
     })
 
+    test('by starting a member from the card menu on a library page', async ({ page, jf, server }) => {
+        test.fail(true, 'Known bug: neither the library route nor the card menu clears the source. The menu entry has no data-action, the click capture skips it.')
+        const member = await jf.itemId(collectionMovie('C'))
+        const { Items } = await jf.api<{ Items: { Id: string, CollectionType?: string }[] }>('GET', `/UserViews?userId=${jf.provision.userId}`)
+        const movies = Items.find(v => v.CollectionType === 'movies')!
+        // Not through the home page: that clears the source by itself on 10.11 and 12.
+        await page.goto(`/web/#/${server === '1010' ? 'movies.html' : 'movies'}?topParentId=${movies.Id}&collectionType=movies`)
+        const card = page.locator(`.card[data-id="${member}"]:visible`)
+        await expect(card).toBeVisible()
+        await page.waitForLoadState('networkidle')
+        await card.hover()
+        await card.locator('[data-action="menu"]').first().click()
+        await page.locator('.actionSheetContent .actionSheetItemText', { hasText: /^Play$/ }).click()
+        await expectPlaying(page)
+
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Search Collections/Playlists')
+        expect(await listedIds(page)).toEqual([member])
+    })
+
+    // 10.10's home route doesn't clear the source (pinned below). The click on the card does, on all servers.
+    test('by a play button on a home page card', async ({ page, jf }) => {
+        const clip = await jf.itemId(homeVideo)
+        await page.goto('/web/')
+        const card = page.locator(`.card[data-id="${clip}"]:visible`).first()
+        await expect(card).toBeVisible()
+        await page.waitForLoadState('networkidle')
+        await card.hover()
+        await card.locator('.cardOverlayFab-primary').click()
+        await expectPlaying(page)
+
+        await openPreview(page)
+        await expect(popupTitle(page)).not.toHaveText('Plugin Test Playlist')
+        expect(await jf.names(await listedIds(page))).toEqual(['Clip 1', 'Clip 2'])
+    })
+
     test('by the home page', async ({ page, jf, server }) => {
         test.fail(server === '1010', 'Known bug on 10.10: DASHBOARD_ROUTE_PATH is /home, the home route of 10.10 is /home.html. So the source stays.')
 
@@ -129,4 +259,28 @@ test.describe('source playlist gets cleared', () => {
         await expect(popupTitle(page)).not.toHaveText('Plugin Test Playlist')
         expect(await jf.names(await listedIds(page))).toEqual(['Clip 1', 'Clip 2'])
     })
+})
+
+// The plugin looks up the details page's item to know if it's a playlist. jellyfin-web loads the same item first.
+test('playlist page, play before the plugin knows the item type: the playlist is the group', async ({ page, jf }) => {
+    test.fail(true, "Known bug: the plugin decides on the source when the player opens. Its lookup of the details page's item is still pending then, so it clears the source.")
+    let lookups = 0
+    let release = (): void => {}
+    const released = new Promise<void>(resolve => { release = resolve })
+    await page.route(new RegExp(`/Items/${jf.provision.playlistId}(\\?|$)`), async route => {
+        if (++lookups > 1) await released
+        await route.continue()
+    })
+
+    await page.goto(`/web/#/details?id=${jf.provision.playlistId}`)
+    await expect(page.locator('.btnPlay:visible').first()).toBeVisible()
+    await expect.poll(() => lookups, { message: "plugin's lookup sent" }).toBeGreaterThan(1)
+    // A remote PlayNow on the details page counts like Play on that page.
+    const member = await jf.itemId(collectionMovie('C'))
+    await jf.play(page, member)
+    release()
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+    await expect(isSelected(page, member)).toBeAttached()
 })

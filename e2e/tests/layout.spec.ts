@@ -95,3 +95,50 @@ test('ExpandAllItems: long season still loads the next page on scroll', async ({
     await expect(listEntries(page)).toHaveCount(25)
     await expect(page.locator(collapsed)).toHaveCount(0)
 })
+
+test('ExpandAllItems, popup kept open: the start overlay follows the playing entry', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ ExpandAllItems: true, AutoClosePreview: false })
+    const playing = await jf.itemId(flatShowEpisode(2, 2))
+    const other = await jf.itemId(flatShowEpisode(2, 3))
+    await page.goto('/web/')
+    await jf.play(page, playing)
+    await openPreview(page)
+    await expect(page.locator(`#cardOverlay-${playing}`)).toHaveClass(/\bhide\b/)
+    await expect(page.locator(`#cardOverlay-${other}`)).not.toHaveClass(/\bhide\b/)
+
+    await page.locator(`#cardOverlay-${other}`).hover()
+    await page.locator(`#start-item-${other}`).click()
+    await expect.poll(() => jf.nowPlaying(page), { message: 'now playing item' }).toBe(other)
+
+    await expect(page.locator('#popupFocusContainer')).toBeVisible()
+    await expect(page.locator(`#cardOverlay-${other}`)).toHaveClass(/\bhide\b/)
+    await expect(page.locator(`#cardOverlay-${playing}`)).not.toHaveClass(/\bhide\b/)
+})
+
+test('ExpandAllItems: "Show more" on a long description, the entry stays open (mock)', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ ExpandAllItems: true })
+    const playing = await jf.itemId(flatShowEpisode(2, 2))
+    const entry = await jf.itemId(flatShowEpisode(2, 3))
+    await page.route(/\/InPlayerPreview\/Users\/[^/]+\/Groups\/[^/]+\/Items/, async route => {
+        const response = await route.fetch()
+        const body = await response.json()
+        body.Items = body.Items.map((item: { Id: string }) => item.Id !== entry ? item : { ...item, Description: 'A long plot. '.repeat(80) })
+        await route.fulfill({ response, json: body })
+    })
+    await page.goto('/web/')
+    await jf.play(page, playing)
+    await openPreview(page)
+
+    const more = page.locator(`#item-${entry} .previewItemReadMoreButton`)
+    const text = page.locator(`#item-${entry} .previewItemDescription`)
+    await expect(more).toHaveText('Show more')
+    await expect(more).toBeVisible()
+    await more.click()
+    await expect(more).toHaveText('Show less')
+    await expect(text).toHaveClass(/\bexpanded\b/)
+    await expect(page.locator(expanded)).toHaveCount(4)
+
+    await more.click()
+    await expect(more).toHaveText('Show more')
+    await expect(text).not.toHaveClass(/\bexpanded\b/)
+})

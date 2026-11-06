@@ -1,7 +1,9 @@
 import { type Page } from '@playwright/test'
-import { type Jellyfin } from '../lib/jellyfin'
-import { longShowEpisode, testShowEpisode, versionMovie } from '../lib/media'
-import { isSelected, listEntries, openPreview, playButton, popupTitle, scrollList } from '../lib/player'
+import { type Jellyfin, videoState } from '../lib/jellyfin'
+import { longShowEpisode, sharedMovie, testShowEpisode, versionMovie } from '../lib/media'
+import {
+    holdRequests, isSelected, letLateAnswerArrive, listEntries, openPreview, playButton, popupTitle, progressBar, scrollList, showOsd,
+} from '../lib/player'
 import { expect, test } from '../lib/test'
 
 const waysOut: Record<string, (page: Page, jf: Jellyfin) => Promise<unknown>> = {
@@ -84,19 +86,26 @@ test('popup kept open (AutoClosePreview off): play buttons follow the playing en
     await expect(playButton(page, first)).toBeEnabled()
 })
 
-/** Holds matching requests until the returned function gets called. */
-async function holdRequests(page: Page, url: RegExp): Promise<() => void> {
-    let release = (): void => {}
-    const released = new Promise<void>(resolve => { release = resolve })
-    await page.route(url, async route => {
-        await released
-        await route.continue()
-    })
-    return release
-}
+test('popup kept open (AutoClosePreview off): ▶ on a collapsed entry selects and expands it', async ({ page, jf, pluginConfig }) => {
+    test.fail(true, 'Known bug: a new playing entry only moves the overlay and the ▶ state (setPlayingItem), not the selection and expansion.')
+    await pluginConfig.set({ AutoClosePreview: false })
+    await page.goto('/web/')
+    const first = await jf.itemId(testShowEpisode(1, 2))
+    const next = await jf.itemId(testShowEpisode(1, 3))
+    await jf.play(page, first)
+    await openPreview(page)
+    await expect(isSelected(page, first)).toBeAttached()
+    await expect(page.locator(`#item-${next} .previewListItemContent`)).toBeHidden()
 
-// Time for the late answer to reach the plugin. The page fixture fails the test if the plugin logs an error then.
-const letLateAnswerArrive = (page: Page): Promise<void> => page.waitForTimeout(1500)
+    await playButton(page, next).click()
+    await expect.poll(() => jf.nowPlaying(page), { message: 'now playing item' }).toBe(next)
+    await expect(playButton(page, next)).toBeDisabled()
+
+    await expect(isSelected(page, next)).toBeAttached()
+    await expect(page.locator(`#item-${next} .previewListItemContent`)).toBeVisible()
+    await expect(isSelected(page, first)).toHaveCount(0)
+    await expect(page.locator(`#item-${first} .previewListItemContent`)).toBeHidden()
+})
 
 test('popup closed while the next page loads: late page dropped, next popup works', async ({ page, jf }) => {
     const nextPage = /\/Groups\/[^/]+\/Items\?.*startIndex=20/
@@ -151,4 +160,121 @@ test('popup closed while the versions load: late answer dropped, next popup work
 
     await openPreview(page)
     await expect(page.locator(`#versionRow-${movie} select`)).toBeEnabled()
+})
+
+/** Lets the video reach its end on its own. */
+async function playToTheEnd(page: Page, jf: Jellyfin): Promise<void> {
+    await jf.seek(page, 58)
+    await jf.command(page, 'Unpause')
+}
+
+test('natural end: the next entry plays and is selected, the previous one counts as played without a bar', async ({ page, jf }) => {
+    const first = await jf.itemId(longShowEpisode(24))
+    const next = await jf.itemId(longShowEpisode(25))
+    await jf.setPlayed(first, false)
+    await jf.setPlayed(next, false)
+    await page.goto('/web/')
+    await jf.play(page, first)
+    await playToTheEnd(page, jf)
+    await expect.poll(() => jf.nowPlaying(page), { message: 'next entry', timeout: 30_000 }).toBe(next)
+
+    await openPreview(page)
+    await expect(isSelected(page, next)).toBeAttached()
+    await expect.poll(async () => (await jf.userData(first)).Played, { message: 'played on the server' }).toBe(true)
+    await expect(page.locator(`#playStateButton-${first}`)).toHaveAttribute('data-played', 'true')
+    await expect(progressBar(page, first)).toHaveCount(0)
+})
+
+test('last entry ends: player left, popup and button gone', async ({ page, jf }) => {
+    await page.goto('/web/')
+    // A movie alone is a queue of one.
+    await jf.play(page, await jf.itemId(sharedMovie('Two')))
+    await openPreview(page)
+    await playToTheEnd(page, jf)
+
+    await page.waitForURL(url => !url.href.includes('/video'), { timeout: 30_000 })
+    await expect(page.locator('#previewPopup')).toHaveCount(0)
+    await expect(page.locator('#popupPreviewButton')).toHaveCount(0)
+})
+
+test('second PlayNow of another show while playing: one button, the popup shows the new show', async ({ page, jf }) => {
+    await page.goto('/web/')
+    await jf.play(page, await jf.itemId(testShowEpisode(1, 4)))
+    await openPreview(page)
+    await expect(listEntries(page)).toHaveCount(9)
+    await page.mouse.click(10, 10)
+    await expect(page.locator('#previewPopup')).toHaveCount(0)
+
+    const other = await jf.itemId(longShowEpisode(3))
+    await jf.play(page, other)
+    await showOsd(page)
+    await expect(page.locator('#popupPreviewButton')).toHaveCount(1)
+    await openPreview(page)
+    await expect(isSelected(page, other)).toBeAttached()
+    // Long Show's first window: 20 entries. Test Show's season has 9.
+    await expect(listEntries(page)).toHaveCount(20)
+})
+
+const barWidth = async (page: Page, itemId: string): Promise<number> =>
+    parseFloat((await progressBar(page, itemId).getAttribute('style'))!.match(/width:\s*([\d.]+)/)![1])
+
+/**
+ * Plays A to about 30 s, with MinResumeDurationSeconds 0: the clips are shorter than the default, a stop would mark A played.
+ * jellyfin-web reports its last known position on stop. A seek while paused doesn't update that, so A plays for a moment.
+ */
+async function withAAtHalf(page: Page, jf: Jellyfin, a: string, b: string, run: () => Promise<void>): Promise<void> {
+    const serverConfig = await jf.api<Record<string, unknown>>('GET', '/System/Configuration')
+    await jf.api('POST', '/System/Configuration', { ...serverConfig, MinResumeDurationSeconds: 0 })
+    try {
+        await jf.setPlayed(a, false)
+        await jf.setPlayed(b, false)
+        await page.goto('/web/')
+        await jf.play(page, a)
+        await jf.seek(page, 30)
+        await jf.command(page, 'Unpause')
+        await expect.poll(async () => (await videoState(page)).time, { message: 'A plays past 31 s' }).toBeGreaterThan(31)
+        await run()
+    } finally {
+        await jf.api('POST', '/System/Configuration', serverConfig)
+        await jf.setPosition(a, 0)
+    }
+}
+
+test('popup kept open, A at 30 s, ▶ B: A keeps its bar, B gets its own', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ AutoClosePreview: false })
+    const a = await jf.itemId(longShowEpisode(18))
+    const b = await jf.itemId(longShowEpisode(19))
+    await withAAtHalf(page, jf, a, b, async () => {
+        await openPreview(page)
+        await playButton(page, b).click()
+        await expect.poll(() => jf.nowPlaying(page), { message: 'B playing' }).toBe(b)
+        await expect.poll(async () => (await videoState(page)).time, { message: 'B plays past 3 s' }).toBeGreaterThan(3)
+
+        await expect(progressBar(page, b)).toBeAttached()
+        expect(await barWidth(page, b)).toBeLessThan(30)
+        const aWidth = await barWidth(page, a)
+        expect(aWidth).toBeGreaterThanOrEqual(50)
+        expect(aWidth).toBeLessThan(65)
+    })
+})
+
+test('A at 30 s, ▶ B, reopen: A shows its bar, ▶ A resumes there', async ({ page, jf }) => {
+    const a = await jf.itemId(longShowEpisode(23))
+    const b = await jf.itemId(longShowEpisode(19))
+    await withAAtHalf(page, jf, a, b, async () => {
+        await openPreview(page)
+        await playButton(page, b).click()
+        await expect(page.locator('#previewPopup')).toHaveCount(0)
+        await expect.poll(() => jf.nowPlaying(page), { message: 'B playing' }).toBe(b)
+
+        await openPreview(page)
+        const aWidth = await barWidth(page, a)
+        expect(aWidth).toBeGreaterThanOrEqual(50)
+        expect(aWidth).toBeLessThan(65)
+
+        await playButton(page, a).click()
+        await expect.poll(() => jf.nowPlaying(page), { message: 'A again' }).toBe(a)
+        await expect.poll(async () => (await videoState(page)).time, { message: 'resumed position' }).toBeGreaterThanOrEqual(30)
+        expect((await videoState(page)).time).toBeLessThan(45)
+    })
 })

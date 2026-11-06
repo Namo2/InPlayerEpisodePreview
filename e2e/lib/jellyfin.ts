@@ -127,6 +127,8 @@ interface Session {
     SupportsRemoteControl: boolean
     NowPlayingItem?: { Id: string }
     PlayState?: { PositionTicks?: number, MediaSourceId?: string, IsPaused?: boolean }
+    /** 10.x updates it with every progress report, Jellyfin v12 only on playback stop. */
+    NowPlayingQueue?: { Id: string, PlaylistItemId: string }[]
 }
 
 export interface UserData {

@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test'
-import { type Jellyfin, videoState } from '../lib/jellyfin'
+import { type Jellyfin, ticksPerSecond, videoState } from '../lib/jellyfin'
 import { flatShowEpisode, longShowEpisode } from '../lib/media'
 import { openPreview, playButton, playedCount, progressBar, titleCount } from '../lib/player'
 import { expect, test } from '../lib/test'
@@ -277,4 +277,80 @@ test.describe('watched count before the popup was opened', () => {
         await openPreview(page)
         await expect(titleCount(page)).toHaveText(`${before + 1}/${longShowSize} watched`)
     })
+})
+
+test('MaxResumePct 50: the playing entry counts as played from 50 %', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ WatchCountDisplayMode: 0, ShowWatchedCount: true })
+    const serverConfig = await jf.api<Record<string, unknown>>('GET', '/System/Configuration')
+    // The frontend reads it once at startup.
+    await jf.api('POST', '/System/Configuration', { ...serverConfig, MaxResumePct: 50 })
+    try {
+        const playing = await jf.itemId(longShowEpisode(8))
+        await jf.setPlayed(playing, false)
+        await page.goto('/web/')
+        await jf.play(page, playing)
+        await openPreview(page)
+        const before = await playedCount(titleCount(page), 25)
+
+        await jf.seek(page, 25)
+        await expect(progressBar(page, playing)).toHaveAttribute('style', /width:\s*41\./)
+        await expect(titleCount(page)).toHaveText(`${before}/25 watched`)
+
+        await jf.seek(page, 35)
+        await expect(titleCount(page)).toHaveText(`${before + 1}/25 watched`)
+    } finally {
+        await jf.api('POST', '/System/Configuration', serverConfig)
+    }
+})
+
+test('rewatching a played entry: the count stays, also past MaxResumePct', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ WatchCountDisplayMode: 0, ShowWatchedCount: true })
+    const playing = await jf.itemId(flatShowEpisode(2, 4))
+    await jf.setPlayed(playing, true)
+    await page.goto('/web/')
+    await jf.play(page, playing)
+    await openPreview(page)
+    const before = await playedCount(titleCount(page), 4)
+
+    await jf.seek(page, 30)
+    await expect(progressBar(page, playing)).toHaveAttribute('style', /width:\s*(49|50)\./)
+    await expect(titleCount(page)).toHaveText(`${before}/4 watched`)
+
+    await jf.seek(page, 57)
+    await expect(progressBar(page, playing)).toHaveAttribute('style', /width:\s*9[45]\./)
+    await expect(titleCount(page)).toHaveText(`${before}/4 watched`)
+})
+
+test('quarter speed: "Ends at" of the other entries follows too', async ({ page, jf }) => {
+    const other = await jf.itemId(longShowEpisode(22))
+    await page.goto('/web/')
+    await jf.play(page, await jf.itemId(longShowEpisode(21)))
+    await openPreview(page)
+    await expect.poll(() => minutesUntilEnd(page, other), { message: 'normal speed, 1 minute left' }).toBeLessThanOrEqual(2)
+
+    await page.evaluate(() => { document.querySelector<HTMLVideoElement>('video.htmlvideoplayer')!.playbackRate = 0.25 })
+    await expect.poll(() => minutesUntilEnd(page, other), { message: 'quarter speed, 4 minutes left' }).toBeGreaterThanOrEqual(3)
+})
+
+// The clips are 60 s, too short to tell a saved position apart in whole minutes.
+test('"Ends at" of an entry with a saved position counts from there (mock)', async ({ page, jf }) => {
+    const entry = await jf.itemId(longShowEpisode(22))
+    const minute = 60 * ticksPerSecond
+    await page.route(/\/InPlayerPreview\/Users\/[^/]+\/Groups\/[^/]+\/Items/, async route => {
+        const response = await route.fetch()
+        const body = await response.json()
+        body.Items = body.Items.map((item: { Id: string, UserData: object }) => item.Id !== entry ? item : {
+            ...item,
+            RunTimeTicks: 60 * minute,
+            UserData: { ...item.UserData, PlaybackPositionTicks: 50 * minute, PlayedPercentage: 83.3 },
+        })
+        await route.fulfill({ response, json: body })
+    })
+    await page.goto('/web/')
+    await jf.play(page, await jf.itemId(longShowEpisode(21)))
+    await openPreview(page)
+
+    const left = await minutesUntilEnd(page, entry)
+    expect(left).toBeGreaterThanOrEqual(9)
+    expect(left).toBeLessThanOrEqual(11)
 })

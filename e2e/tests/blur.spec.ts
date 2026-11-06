@@ -70,6 +70,21 @@ test.describe('blur settings', () => {
         await thumbnail(page, playing).hover()
         await expect(thumbnail(page, playing)).toHaveCSS('filter', revealed)
     })
+
+    test('OnlyBlurUnwatched alone, blur settings off: nothing blurred', async ({ page, jf, pluginConfig }) => {
+        await pluginConfig.set({ OnlyBlurUnwatched: true })
+        const playing = await jf.itemId(flatShowEpisode(1, 1))
+        const unplayed = await jf.itemId(flatShowEpisode(1, 3))
+        await jf.setPlayed(unplayed, false)
+        await page.goto('/web/')
+        await jf.play(page, playing)
+        await openPreview(page)
+
+        for (const id of [playing, unplayed]) {
+            await expectBlurClass(description(page, id), false)
+            await expectBlurClass(thumbnail(page, id), false)
+        }
+    })
 })
 
 test.describe('OnlyBlurUnwatched', () => {
@@ -103,6 +118,26 @@ test.describe('OnlyBlurUnwatched', () => {
         await expect.poll(async () => (await jf.userData(unplayed)).Played, { message: 'unplayed on the server' }).toBe(false)
         await expectBlurClass(description(page, unplayed), true)
         await expectBlurClass(thumbnail(page, unplayed), true)
+    })
+
+    test('another client marks an entry played: the blur lifts, and returns when unmarked', async ({ page, jf }) => {
+        const playing = await jf.itemId(flatShowEpisode(1, 1))
+        const other = await jf.itemId(flatShowEpisode(1, 3))
+        await jf.setPlayed(other, false)
+
+        await page.goto('/web/')
+        await jf.play(page, playing)
+        await openPreview(page)
+        await expectBlurClass(description(page, other), true)
+        await expectBlurClass(thumbnail(page, other), true)
+
+        await jf.setPlayed(other, true)
+        await expectBlurClass(description(page, other), false)
+        await expectBlurClass(thumbnail(page, other), false)
+
+        await jf.setPlayed(other, false)
+        await expectBlurClass(description(page, other), true)
+        await expectBlurClass(thumbnail(page, other), true)
     })
 
     test('playing entry clears once it counts as played (MaxResumePct)', async ({ page, jf }) => {

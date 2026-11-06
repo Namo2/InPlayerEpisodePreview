@@ -67,3 +67,22 @@ test('started from a playlist page with an intro: the playlist stays the group',
     expect(await jf.names(await listedIds(page))).toEqual(['Collection Movie C', 'Episode 1x02', 'Episode 2x01', 'Clip 1'])
     await expect(isSelected(page, firstEntry)).toBeAttached()
 })
+
+test('Movie type disabled: no button during the intro or after it', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ EnabledItemTypes: [28, 35, 5] })
+    const movie = await jf.itemId(collectionMovie('C'))
+    const { Items: [{ Id: intro }] } = await jf.api<{ Items: { Id: string }[] }>('GET', `/Items/${movie}/Intros?userId=${jf.provision.userId}`)
+    await page.goto('/web/')
+    // C is in the test playlist. As its source, the playlist would make it a BoxSet type, which is on.
+    await jf.clearSourceCollection(page, jf.provision.userId)
+
+    const introType = page.waitForResponse(r => r.url().includes(`/Items/${intro}/PreviewItemType`))
+    const movieType = page.waitForResponse(r => r.url().includes(`/Items/${movie}/PreviewItemType`))
+    await jf.play(page, movie, { pause: false })
+    expect(await (await introType).json()).toBe('Intro')
+    await expectNoPreviewButton(page)
+
+    await expectPlayingAfterIntro(page, jf, movie)
+    expect(await (await movieType).json()).toBe('Movie')
+    await expectNoPreviewButton(page)
+})

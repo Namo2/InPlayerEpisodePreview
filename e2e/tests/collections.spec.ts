@@ -1,5 +1,5 @@
-import { collectionMovie, homeVideo } from '../lib/media'
-import { groupEntries, isSelected, listedIds, openPreview, playedCount, popupTitle, titleCount } from '../lib/player'
+import { collectionMovie, homeVideo, sharedMovie } from '../lib/media'
+import { expectPlaying, groupEntries, isSelected, listedIds, listEntries, openDetails, openPreview, playedCount, popupTitle, reloadWebClient, titleCount } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 test('movie: collections and playlists that hold it show as groups', async ({ page, jf }, testInfo) => {
@@ -55,4 +55,113 @@ test('played toggle in a containing collection: that group counts it', async ({ 
     await page.locator(`#playStateButton-${movie}`).click()
     await expect.poll(async () => (await jf.userData(movie)).Played, { message: 'played on the server' }).toBe(true)
     await expect(titleCount(page)).toHaveText(`${before + 1}/3 watched`)
+})
+
+// 10.10 and 10.11 remove duplicates when they add items to a playlist (PlaylistManager), Jellyfin v12 doesn't.
+test('same item twice in a playlist: each copy expands and starts on its own', async ({ page, jf, server }) => {
+    test.skip(server !== '12', 'Only Jellyfin v12 keeps duplicates in a playlist.')
+        test.fail(true, "Known bug: the plugin lists each playlist item once (Folder.GetChildren in GetCachedFolderChildren). Jellyfin's /Playlists/{id}/Items lists both copies.")
+    const [one, two, three] = await Promise.all((['One', 'Two', 'Three'] as const).map(name => jf.itemId(sharedMovie(name))))
+    const { Id: playlistId } = await jf.api<{ Id: string }>('POST', '/Playlists', {
+        Name: 'Duplicate Test Playlist', Ids: [one, two, three, two], UserId: jf.provision.userId, MediaType: 'Video',
+    })
+    try {
+        await openDetails(page, playlistId)
+        await page.locator('.btnPlay:visible').click()
+        await expectPlaying(page)
+
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Duplicate Test Playlist')
+        expect(await listedIds(page)).toEqual([one, two, three, two])
+
+        const [firstCopy, secondCopy] = [1, 3].map(i => listEntries(page).nth(i))
+        await secondCopy.locator('.previewItemContainer').click()
+        await expect(secondCopy.locator('.previewListItemContent')).toBeVisible()
+        await expect(firstCopy.locator('.previewListItemContent')).toBeHidden()
+
+        await secondCopy.locator(`#playButton-${two}`).click()
+        await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(two)
+    } finally {
+        await jf.api('DELETE', `/Items/${playlistId}`)
+    }
+})
+
+test('played toggle in the own group, then switch to a containing collection: it counts the toggle', async ({ page, jf, pluginConfig }) => {
+    test.fail(true, 'Known bug: containing collection groups keep the count from their search (collectionsByUserAndItem). The played toggle updates only loaded groups.')
+    await pluginConfig.set({ WatchCountDisplayMode: 0, ShowWatchedCount: true })
+    const [a, b, c] = await Promise.all((['A', 'B', 'C'] as const).map(letter => jf.itemId(collectionMovie(letter))))
+    await jf.setPlayed(c, false)
+    const playedBefore = (await Promise.all([a, b].map(id => jf.userData(id)))).filter(data => data.Played).length
+
+    await page.goto('/web/')
+    await jf.play(page, c)
+    await openPreview(page)
+    // Containing collections load in the background. The group list shows them once loaded.
+    await page.locator('#previewPopup .previewPopupTitle').click()
+    await expect(groupEntries(page)).toHaveCount(3)
+    await groupEntries(page).filter({ hasText: 'Search Collections/Playlists' }).click()
+
+    await page.locator(`#playStateButton-${c}`).click()
+    await expect.poll(async () => (await jf.userData(c)).Played, { message: 'played on the server' }).toBe(true)
+
+    await page.locator('#previewPopup .previewPopupTitle').click()
+    await groupEntries(page).filter({ hasText: 'Plugin Test Collection' }).click()
+    await expect(popupTitle(page)).toHaveText('Plugin Test Collection')
+    await expect(titleCount(page)).toHaveText(`${playedBefore + 1}/3 watched`)
+})
+
+// The server caches a playlist's children for 5 min. A saved user data of a member drops that cache, e.g. the stop on reload.
+test('item added to a playlist: listed after a reload', async ({ page, jf }) => {
+    const [one, two] = await Promise.all((['One', 'Two'] as const).map(name => jf.itemId(sharedMovie(name))))
+    const { Id: playlistId } = await jf.api<{ Id: string }>('POST', '/Playlists', {
+        Name: 'Growing Test Playlist', Ids: [one], UserId: jf.provision.userId, MediaType: 'Video',
+    })
+    try {
+        await openDetails(page, playlistId)
+        await page.locator('.btnPlay:visible').click()
+        await expectPlaying(page)
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Growing Test Playlist')
+        expect(await listedIds(page)).toEqual([one])
+
+        await jf.api('POST', `/Playlists/${playlistId}/Items?ids=${two}&userId=${jf.provision.userId}`)
+        await reloadWebClient(page)
+        await page.waitForLoadState('networkidle')
+        await openDetails(page, playlistId)
+        await page.locator('.btnPlay:visible').click()
+        await expectPlaying(page)
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Growing Test Playlist')
+        expect(await listedIds(page)).toEqual([one, two])
+    } finally {
+        await jf.api('DELETE', `/Items/${playlistId}`)
+    }
+})
+
+// Shared Movie Three is in no collection or playlist.
+test('new playlist with the playing movie: in the group list after a reload', async ({ page, jf }) => {
+    test.fail(true, "Known bug: the server caches the user's collections and playlists for 5 min (GetCachedCollections). A reload still misses the new one.")
+    const movie = await jf.itemId(sharedMovie('Three'))
+    await page.goto('/web/')
+    await jf.play(page, movie)
+    await openPreview(page)
+    await page.locator('#previewPopup .previewPopupTitle').click()
+    // Negative check: the containing collections load after the first render of the group list.
+    await page.waitForTimeout(1000)
+    await expect(groupEntries(page).locator('.actionSheetItemText')).toHaveText(['Search Collections/Playlists'])
+
+    const { Id: playlistId } = await jf.api<{ Id: string }>('POST', '/Playlists', {
+        Name: 'New Test Playlist', Ids: [movie], UserId: jf.provision.userId, MediaType: 'Video',
+    })
+    try {
+        await reloadWebClient(page)
+        await jf.play(page, movie)
+        await openPreview(page)
+        await page.locator('#previewPopup .previewPopupTitle').click()
+        await expect(groupEntries(page)).toHaveCount(2)
+        expect((await groupEntries(page).locator('.actionSheetItemText').allTextContents()).sort())
+            .toEqual(['New Test Playlist', 'Search Collections/Playlists'])
+    } finally {
+        await jf.api('DELETE', `/Items/${playlistId}`)
+    }
 })

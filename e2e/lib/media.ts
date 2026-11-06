@@ -33,3 +33,11 @@ export const sharedMovie = (name: 'One' | 'Two' | 'Three'): string => {
 
 /** Bare Video at the library root, also in "Plugin Test Playlist". "Clip 2" lies next to it. */
 export const homeVideo = 'homevideos/Clip 1.webm'
+
+/**
+ * Library "Folder Videos". Root: Loose Clip and the folders Empty Folder, Long Trip (Stop 01 to 12), Stacked (Concert in two parts,
+ * Encore), Trip A (Beach, Hike) and Trip B (Arrival, and the folders Day 1 with Morning and Day 2 with Evening).
+ * Home videos keep the file name as name: the stacked video is "Concert-part1".
+ */
+export const folderVideo = (path: 'Loose Clip' | 'Trip A/Beach' | 'Trip A/Hike' | 'Trip B/Arrival' | 'Trip B/Day 1/Morning' | 'Trip B/Day 2/Evening'
+    | 'Stacked/Concert-part1' | 'Stacked/Encore' | `Long Trip/Stop ${string}`): string => `folders/${path}.webm`

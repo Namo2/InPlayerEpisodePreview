@@ -19,7 +19,8 @@ export default defineConfig({
         launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
         viewport: { width: 1280, height: 720 },
         screenshot: 'only-on-failure',
-        trace: 'on',
+        // A trace of every test: about 5.6 GB per run of 300 tests, test results and report together.
+        trace: 'retain-on-failure',
     },
     projects: Object.entries(servers).flatMap(([name, { port }]) => [
         {

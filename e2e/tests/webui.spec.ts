@@ -1,7 +1,7 @@
 import { type Page } from '@playwright/test'
-import { type Jellyfin, videoState } from '../lib/jellyfin'
+import { Jellyfin, videoState } from '../lib/jellyfin'
 import { collectionMovie, homeVideo, longShowEpisode, testShowEpisode } from '../lib/media'
-import { expectPlaying, isSelected, listedIds, listEntries, openDetails, openPreview, popupTitle } from '../lib/player'
+import { expectPlaying, isSelected, listedIds, listEntries, logInThroughUi, openDetails, openPreview, popupTitle, thumbnail } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 // Playback started with jellyfin-web's own buttons. The other specs use the remote control API.
@@ -283,4 +283,81 @@ test('playlist page, play before the plugin knows the item type: the playlist is
     await openPreview(page)
     await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
     await expect(isSelected(page, member)).toBeAttached()
+})
+
+/** Healthy server right at this URL. A server with another BaseUrl redirects /health or answers 404. */
+async function answersAt(url: string): Promise<boolean> {
+    const res = await fetch(`${url}/health`, { redirect: 'manual' }).catch(() => undefined)
+    return res?.status === 200 && await res.text() === 'Healthy'
+}
+
+const restartTimeout = 240_000
+// Right after the save the server redirects every path outside the new BaseUrl, but serves below it only after a restart.
+// So the restart request must start with the new base. Jellyfin only knows /System/Restart.
+const base = '/System'
+
+/** Saves the BaseUrl, restarts the server, waits until it answers below it. Returns a client for that URL. */
+async function setBaseUrl(jf: Jellyfin, origin: string): Promise<Jellyfin> {
+    const network = await jf.api<Record<string, unknown>>('GET', '/System/Configuration/network')
+    await jf.api('POST', '/System/Configuration/network', { ...network, BaseUrl: base })
+    await jf.api('POST', '/System/Restart')
+    await expect.poll(() => answersAt(origin + base), { message: `server below ${base}`, timeout: restartTimeout, intervals: [2000] }).toBe(true)
+    return new Jellyfin(origin + base, jf.provision)
+}
+
+/** Back to no BaseUrl, from each state: saved and restarted, only saved, or nothing changed. */
+async function clearBaseUrl(jf: Jellyfin, origin: string): Promise<void> {
+    // Only saved: /System/... still reaches the routes at the root. Restarted: only below the base.
+    const rootRoutes = async (): Promise<boolean> =>
+        (await fetch(`${origin}/System/Info/Public`, { redirect: 'manual' }).catch(() => undefined))?.status === 200
+    await expect.poll(async () => await answersAt(origin + base) || await rootRoutes(),
+        { message: 'server answers', timeout: restartTimeout, intervals: [2000] }).toBe(true)
+    const restarted = await answersAt(origin + base)
+    const current = restarted ? new Jellyfin(origin + base, jf.provision) : jf
+    const network = await current.api<Record<string, unknown>>('GET', '/System/Configuration/network')
+    if (!network.BaseUrl) return
+    await current.api('POST', '/System/Configuration/network', { ...network, BaseUrl: '' })
+    if (!restarted) return
+    await current.api('POST', '/System/Restart')
+    await expect.poll(() => answersAt(origin), { message: 'server at the root', timeout: restartTimeout, intervals: [2000] }).toBe(true)
+}
+
+// Restarts the server twice. Last test of the run on purpose: if the restore fails, the tests after it fail too.
+// The next run's jf-reset.sh brings the snapshot back either way.
+test('BaseUrl set: script loads below it, button, popup and thumbnails work', async ({ browser, baseURL, jf }) => {
+    test.setTimeout(10 * 60_000)
+    const origin = baseURL!
+    try {
+        const below = await setBaseUrl(jf, origin)
+        // A fresh login: the saved one holds the server address without the base.
+        const context = await browser.newContext({ baseURL: origin + base, storageState: { cookies: [], origins: [] } })
+        try {
+            const page = await context.newPage()
+            const errors: string[] = []
+            page.on('console', message => {
+                if (message.type() === 'error' && message.text().startsWith('[InPlayerEpisodePreview]')) errors.push(message.text())
+            })
+            await page.addInitScript(id => localStorage.setItem(`${id}-enableCinemaMode`, 'false'), jf.provision.userId)
+            await page.goto(`${origin}${base}/web/`)
+            await logInThroughUi(page, 'dev', 'dev')
+            const script = page.locator('script[plugin="InPlayerEpisodePreview"]')
+            await expect(script).toHaveAttribute('src', new RegExp(`^${base}/InPlayerPreview/ClientScript\\?v=`))
+
+            const episode = await below.itemId(testShowEpisode(1, 4))
+            await below.play(page, episode)
+            await openPreview(page)
+            await expect(popupTitle(page)).toHaveText('Season 1')
+            await expect(isSelected(page, episode)).toBeAttached()
+            // The plugin's image URL is relative to the page, so it keeps the base.
+            const image = await thumbnail(page, episode).evaluate(card => getComputedStyle(card).backgroundImage.slice(5, -2))
+            expect(new URL(image).pathname).toMatch(new RegExp(`^${base}/Items/${episode}/Images/Primary`))
+            expect((await page.request.get(image)).status()).toBe(200)
+            expect(errors, 'plugin errors in the browser').toEqual([])
+            await page.evaluate(() => (window as any).Dashboard.logout()).catch(() => undefined)
+        } finally {
+            await context.close()
+        }
+    } finally {
+        await clearBaseUrl(jf, origin)
+    }
 })

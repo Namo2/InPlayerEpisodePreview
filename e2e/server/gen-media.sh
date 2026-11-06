@@ -127,6 +127,20 @@ done
 place clip60 "homevideos/Clip 1.webm"
 place clip90 "homevideos/Clip 2.webm"
 
+# Folder library (provision.sh "Folder Videos"). Own library: subfolders in homevideos would change its root tests.
+# File names don't start with their folder name, so no file counts as another one's version.
+place clip60 "folders/Loose Clip.webm"
+mkdir -p "media/folders/Empty Folder"
+place clip60 "folders/Trip A/Beach.webm"
+place clip60 "folders/Trip A/Hike.webm"
+place clip60 "folders/Trip B/Arrival.webm"
+place clip60 "folders/Trip B/Day 1/Morning.webm"
+place clip60 "folders/Trip B/Day 2/Evening.webm"
+place clip60 "folders/Stacked/Concert-part1.webm"
+place clip60 "folders/Stacked/Concert-part2.webm"
+place clip60 "folders/Stacked/Encore.webm"
+for n in $(seq 1 12); do place clip60 "folders/Long Trip/Stop $(printf %02d "$n").webm"; done
+
 # Source folder for the Local Intros plugin.
 place clip10 "intros/intro1.webm"
 

@@ -1,5 +1,5 @@
 import { collectionMovie, partMovie, testShowEpisode } from '../lib/media'
-import { isSelected, listedIds, openPreview, playButton, popupTitle, reloadWebClient } from '../lib/player'
+import { isSelected, listedIds, listEntries, openPreview, playButton, popupTitle, reloadWebClient } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 // 12 stores the session's queue only on playback stop (jellyfin a3b2b9c07f), the first entry still sees the old queue.
@@ -114,6 +114,36 @@ test('second part of a movie playing: listed and selected', async ({ page, jf })
 
     await openPreview(page)
     await expect(isSelected(page, secondPart)).toBeAttached()
+})
+
+// PlayNow loads the items by id, so a duplicate id gets lost. PlayLast appends a second copy.
+test('same item twice in the queue: each copy expands and starts on its own', async ({ page, jf, server }) => {
+    test.fail(true, 'Known bug: both copies get the id item-<id>. Click and ▶ handlers bind to the first copy only. A click on the second copy closes the popup.')
+    const [a, b] = await Promise.all([collectionMovie('A'), collectionMovie('B')].map(p => jf.itemId(p)))
+    await jf.play(page, [a, b])
+    await jf.api('POST', `/Sessions/${(await jf.session(page)).Id}/Playing?playCommand=PlayLast&itemIds=${a}`)
+    // The next entry must start with the copy in the session's queue. 10.x reports the added copy right away.
+    // 12 stores the queue only on the stop of the first entry, and no event tells when jellyfin-web added it.
+    if (server === '12') await page.waitForTimeout(1000)
+    else await expect.poll(async () => (await jf.session(page)).NowPlayingQueue?.length, { message: 'copy in the session queue' }).toBe(3)
+    await jf.next(page)
+    expect(await jf.nowPlaying(page)).toBe(b)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+    expect(await listedIds(page)).toEqual([a, b, a])
+
+    const [firstCopy, , secondCopy] = [0, 1, 2].map(i => listEntries(page).nth(i))
+    await secondCopy.locator('.previewItemContainer').click()
+    await expect(secondCopy.locator('.previewListItemContent')).toBeVisible()
+    await expect(firstCopy.locator('.previewListItemContent')).toBeHidden()
+
+    await secondCopy.locator(`#playButton-${a}`).click()
+    await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(a)
+    // Last queue entry: nothing follows. Started at the first copy, B would come next.
+    await jf.command(page, 'NextTrack')
+    await page.waitForTimeout(2000)
+    expect(await jf.nowPlaying(page)).toBe(a)
 })
 
 test('queue: second entry in the same season as the first', async ({ page, jf, server }) => {

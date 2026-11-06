@@ -56,6 +56,21 @@ test('show without season folders: playing season lists, all seasons switchable'
     expect(await jf.names(await listedIds(page))).toEqual(['Episode 1x01', 'Episode 1x02', 'Episode 1x03', 'Episode 1x04'])
 })
 
+test('season picked from the group list: the playing entry is in view', async ({ page, jf }) => {
+    test.fail(true, 'Known bug: picking a group from the group list never scrolls to the playing entry.')
+    const playing = await jf.itemId(longShowEpisode(25))
+    await jf.play(page, playing)
+    await openPreview(page)
+    const entry = page.locator(`#item-${playing}`)
+    await expect(entry).toBeInViewport()
+
+    await page.locator('#previewPopup .previewPopupTitle').click()
+    await groupEntries(page).filter({ hasText: 'Season 1' }).click()
+    await expect(popupTitle(page)).toHaveText('Season 1')
+    await expect(isSelected(page, playing)).toBeAttached()
+    await expect(entry).toBeInViewport()
+})
+
 test('play button on an entry plays it in the same session', async ({ page, jf }) => {
     await jf.play(page, await jf.itemId(testShowEpisode(1, 4)))
     const next = await jf.itemId(testShowEpisode(1, 5))

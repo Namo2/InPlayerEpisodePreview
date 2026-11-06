@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test'
-import { type Jellyfin, videoState } from '../lib/jellyfin'
+import { type Jellyfin, ticksPerSecond, videoState } from '../lib/jellyfin'
 import { collectionMovie, versionMovie } from '../lib/media'
 import { openPreview, playButton, popupTitle, progressBar } from '../lib/player'
 import { expect, test } from '../lib/test'
@@ -136,6 +136,53 @@ test('▶ on a collapsed entry resumes at the saved position, on the version tha
     await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(movie)
     await expect.poll(async () => (await videoState(page)).time, { message: 'resumed position' }).toBeGreaterThanOrEqual(39)
     if (server === '12') expect((await jf.session(page)).PlayState?.MediaSourceId).toBe(fourK)
+})
+
+test('popup kept open (AutoClosePreview off): switch button on a non-playing entry starts the version, then is disabled', async ({ page, jf, pluginConfig, playQueue }) => {
+    test.fail(true, 'Known bug: startVersion sets the button state before the entry is the playing one. Nothing updates it after.')
+    await playQueue.enable()
+    await pluginConfig.set({ AutoClosePreview: false })
+    const { movie, fourK } = await versionsWithoutProgress(page, jf)
+
+    await listAfterOtherMovies(page, jf, movie)
+    await page.locator(`#item-${movie} .previewItemContainer`).click()
+    const select = page.locator(`#versionRow-${movie} select`)
+    const switchButton = page.locator(`#versionRow-${movie} .previewVersionPlayButton`)
+    await expect(select).toBeEnabled()
+    await select.selectOption(fourK)
+    await expect(switchButton).toBeEnabled()
+
+    await switchButton.click()
+    await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(movie)
+    await expect.poll(async () => (await jf.session(page)).PlayState?.MediaSourceId, { message: 'playing version' }).toBe(fourK)
+    await expect(page.locator('#popupFocusContainer')).toBeVisible()
+    await expect(select).toHaveValue(fourK)
+    await expect(switchButton).toBeDisabled()
+})
+
+// Marking played clears the saved position. Jellyfin v12 propagates played to all versions.
+test('played toggle after the versions loaded, then switch button: starts at the position the server has now', async ({ page, jf, server, playQueue }) => {
+    test.fail(true, 'Known bug: startVersion takes the position from the versions as loaded, before the played toggle cleared it.')
+    await playQueue.enable()
+    const { movie, fourK } = await versionsWithoutProgress(page, jf)
+    const saved = server === '12' ? fourK : movie
+    await jf.setPosition(saved, 40)
+
+    await listAfterOtherMovies(page, jf, movie)
+    await page.locator(`#item-${movie} .previewItemContainer`).click()
+    const select = page.locator(`#versionRow-${movie} select`)
+    await expect(select).toBeEnabled()
+    // Played and favorite act on the primary, disabled while another version shows on Jellyfin v12.
+    await select.selectOption(movie)
+    await page.locator(`#playStateButton-${movie}`).click()
+    await expect.poll(async () => (await jf.userData(movie)).Played, { message: 'played on the server' }).toBe(true)
+    const serverSeconds = (await jf.userData(saved)).PlaybackPositionTicks / ticksPerSecond
+
+    await select.selectOption(fourK)
+    await page.locator(`#versionRow-${movie} .previewVersionPlayButton`).click()
+    await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(movie)
+    await expect.poll(async () => (await videoState(page)).time, { message: 'video playing' }).toBeGreaterThan(0)
+    expect(Math.abs((await videoState(page)).time - serverSeconds), `started at ${serverSeconds} s on the server`).toBeLessThan(10)
 })
 
 test('▶ on a collapsed entry without a saved position starts from the beginning', async ({ page, jf, server, playQueue }) => {

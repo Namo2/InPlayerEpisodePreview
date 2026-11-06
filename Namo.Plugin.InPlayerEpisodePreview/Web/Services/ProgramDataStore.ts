@@ -18,6 +18,7 @@ export class ProgramDataStore {
     private _programData: ProgramData
     private _viewToken: number = 0
     private _groupsCachedAt: number | null = null
+    private _groupsUserId: string | null = null
     
     public finishedOnServerItemId: string | null = null
 
@@ -95,14 +96,17 @@ export class ProgramDataStore {
     
     public markGroupsFetched(): void {
         this._groupsCachedAt = Date.now()
+        this._groupsUserId = ApiClient.getCurrentUserId()
     }
 
     public invalidateGroupsCache(): void {
         this._groupsCachedAt = null
     }
 
+    // Groups depend on the user (e.g. private playlists). A tab can switch users without a reload.
     public get isGroupsCacheExpired(): boolean {
         return this._groupsCachedAt === null || Date.now() - this._groupsCachedAt > GROUPS_CACHE_TTL
+            || this._groupsUserId !== ApiClient.getCurrentUserId()
     }
 
     public isTypeAllowedForPreview(type: ItemType): boolean {

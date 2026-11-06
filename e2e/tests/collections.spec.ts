@@ -1,5 +1,10 @@
-import { collectionMovie, homeVideo, sharedMovie } from '../lib/media'
-import { expectPlaying, groupEntries, isSelected, listedIds, listEntries, openDetails, openPreview, playedCount, popupTitle, reloadWebClient, titleCount } from '../lib/player'
+import { type Page } from '@playwright/test'
+import { type Jellyfin } from '../lib/jellyfin'
+import { collectionMovie, homeVideo, partMovie, sharedMovie, testShowEpisode, versionMovie } from '../lib/media'
+import {
+    expectPlaying, groupEntries, isSelected, letLateAnswerArrive, listedIds, listEntries, openDetails, openPreview, playButton, playedCount,
+    popupTitle, reloadWebClient, scrollList, titleCount,
+} from '../lib/player'
 import { expect, test } from '../lib/test'
 
 test('movie: collections and playlists that hold it show as groups', async ({ page, jf }, testInfo) => {
@@ -163,5 +168,235 @@ test('new playlist with the playing movie: in the group list after a reload', as
             .toEqual(['New Test Playlist', 'Search Collections/Playlists'])
     } finally {
         await jf.api('DELETE', `/Items/${playlistId}`)
+    }
+})
+
+const openGroupList = (page: Page): Promise<void> => page.locator('#previewPopup .previewPopupTitle h1').click()
+const groupNames = async (page: Page): Promise<string[]> =>
+    (await page.locator('#popupContentContainer [id^="group-"] .actionSheetItemText').allTextContents()).sort()
+/** Numbers in the entries' title rows, in list order. Empty for an entry without one. */
+const entryNumbers = (page: Page): Promise<string[]> => listEntries(page).evaluateAll(entries =>
+    entries.map(entry => entry.querySelector('.previewItemTitle > span')?.textContent ?? ''))
+
+async function startFromDetails(page: Page, jf: Jellyfin, containerId: string, itemId: string): Promise<void> {
+    // A remote PlayNow on the details page counts like Play on that page.
+    await openDetails(page, containerId)
+    await jf.play(page, itemId)
+}
+
+async function recordedSource(page: Page, jf: Jellyfin): Promise<number> {
+    const deviceId: string = await page.evaluate(() => (window as any).ApiClient.deviceId())
+    const res = await fetch(`${jf.baseURL}/InPlayerPreview/Users/${jf.provision.userId}/${encodeURIComponent(deviceId)}/SourceCollection`,
+        { headers: { Authorization: `MediaBrowser Token="${jf.provision.apiKey}"` } })
+    await res.arrayBuffer()
+    return res.status
+}
+
+test('SearchContainingCollections off, movie alone: no title, no group list, no search', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ SearchContainingCollections: false })
+    const searches: string[] = []
+    page.on('request', request => {
+        if (request.url().includes('/ContainingCollections')) searches.push(request.url())
+    })
+    const movie = await jf.itemId(collectionMovie('C'))
+    await page.goto('/web/')
+    await jf.clearSourceCollection(page, jf.provision.userId)
+    await jf.play(page, movie)
+    await openPreview(page)
+
+    expect(await listedIds(page)).toEqual([movie])
+    await expect(page.locator('#popupTitleContainer')).toBeHidden()
+    expect(searches).toEqual([])
+})
+
+test('SearchContainingCollections off, started from a playlist: only that playlist', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ SearchContainingCollections: false })
+    await startFromDetails(page, jf, jf.provision.playlistId, await jf.itemId(collectionMovie('C')))
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+
+    await openGroupList(page)
+    await letLateAnswerArrive(page)
+    expect(await groupNames(page)).toEqual(['Plugin Test Playlist'])
+})
+
+test('started from a playlist: the collection is listed too, the playlist once', async ({ page, jf }) => {
+    await startFromDetails(page, jf, jf.provision.playlistId, await jf.itemId(collectionMovie('C')))
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+
+    await openGroupList(page)
+    await expect(page.locator('#popupContentContainer [id^="group-"]')).toHaveCount(2)
+    expect(await groupNames(page)).toEqual(['Plugin Test Collection', 'Plugin Test Playlist'])
+})
+
+test('started from a collection: the playlist is listed too', async ({ page, jf }) => {
+    await startFromDetails(page, jf, jf.provision.collectionId, await jf.itemId(collectionMovie('C')))
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Collection')
+
+    await openGroupList(page)
+    await expect(page.locator('#popupContentContainer [id^="group-"]')).toHaveCount(2)
+    expect(await groupNames(page)).toEqual(['Plugin Test Collection', 'Plugin Test Playlist'])
+})
+
+// No test puts Version Movie in a playlist. A deleted test playlist stays in the server's 5-min collection cache.
+test('movie in no collection or playlist: only its own group', async ({ page, jf }) => {
+    const movie = await jf.itemId(versionMovie)
+    await page.goto('/web/')
+    await jf.clearSourceCollection(page, jf.provision.userId)
+    await jf.play(page, movie, { mediaSourceId: movie })
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Search Collections/Playlists')
+
+    await openGroupList(page)
+    await letLateAnswerArrive(page)
+    await expect(page.locator('#popupContentContainer .previewScrollSpinner')).toHaveCount(0)
+    expect(await groupNames(page)).toEqual(['Search Collections/Playlists'])
+})
+
+test("a movie's own group shows no entry number", async ({ page, jf }) => {
+    const movie = await jf.itemId(collectionMovie('C'))
+    await page.goto('/web/')
+    await jf.clearSourceCollection(page, jf.provision.userId)
+    await jf.play(page, movie)
+    await openPreview(page)
+    expect(await listedIds(page)).toEqual([movie])
+    expect(await entryNumbers(page)).toEqual([''])
+})
+
+test('playlist across pages (page size 2): numbered by position, also the prepended entries', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ EpisodePageSize: 2 })
+    const members = await Promise.all([sharedMovie('One'), sharedMovie('Two'), sharedMovie('Three'), versionMovie, partMovie, 'homevideos/Clip 2.webm']
+        .map(p => jf.itemId(p)))
+    const { Id: playlistId } = await jf.api<{ Id: string }>('POST', '/Playlists', {
+        Name: 'Paging Test Playlist', Ids: members, UserId: jf.provision.userId, MediaType: 'Video',
+    })
+    try {
+        // Last entry: the first window holds entries 3 to 6, the first page gets prepended.
+        await startFromDetails(page, jf, playlistId, members[5])
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Paging Test Playlist')
+        await expect(isSelected(page, members[5])).toBeAttached()
+        await scrollList(page, 'start')
+        await expect(listEntries(page)).toHaveCount(6)
+        expect(await listedIds(page)).toEqual(members)
+        expect(await entryNumbers(page)).toEqual(['1', '2', '3', '4', '5', '6'])
+    } finally {
+        await jf.api('DELETE', `/Items/${playlistId}`)
+    }
+})
+
+test("started at the playlist's last entry (page size 1): that entry selected, the rest loads before it", async ({ page, jf, pluginConfig }) => {
+    test.fail(true, 'Known bug: loading stops after one page when the entries do not fill the list. loadPreviousPage checks the scroll position '
+        + 'again while loadingBackward is still set (ListElementFactory.attachScrollPagination), and without a scrollbar no scroll event retries.')
+    await pluginConfig.set({ EpisodePageSize: 1 })
+    const clip = await jf.itemId(homeVideo)
+    await startFromDetails(page, jf, jf.provision.playlistId, clip)
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+    await expect(isSelected(page, clip)).toBeAttached()
+
+    for (let i = 0; i < 6 && await listEntries(page).count() < 4; i++) {
+        await scrollList(page, 'start')
+        await page.waitForTimeout(300)
+    }
+    expect(await jf.names(await listedIds(page))).toEqual(['Collection Movie C', 'Episode 1x02', 'Episode 2x01', 'Clip 1'])
+    await expect(isSelected(page, clip)).toBeAttached()
+})
+
+test('▶ on another movie in a containing collection: reopen stays in the collection, that movie selected', async ({ page, jf }) => {
+    const [c, b] = await Promise.all([collectionMovie('C'), collectionMovie('B')].map(p => jf.itemId(p)))
+    await page.goto('/web/')
+    await jf.clearSourceCollection(page, jf.provision.userId)
+    await jf.play(page, c)
+    await openPreview(page)
+    await openGroupList(page)
+    await groupEntries(page).filter({ hasText: 'Plugin Test Collection' }).click()
+    await playButton(page, b).click()
+    await expect.poll(() => jf.nowPlaying(page), { message: 'started movie' }).toBe(b)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Collection')
+    await expect(isSelected(page, b)).toBeAttached()
+})
+
+test('▶ on another entry of the playlist group: reopen stays in the playlist, that entry selected', async ({ page, jf }) => {
+    const episode = await jf.itemId(testShowEpisode(2, 1))
+    await startFromDetails(page, jf, jf.provision.playlistId, await jf.itemId(collectionMovie('C')))
+    await openPreview(page)
+    await playButton(page, episode).click()
+    await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(episode)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+    await expect(isSelected(page, episode)).toBeAttached()
+})
+
+test('next in a playlist from a movie to an episode: stays in the playlist, the episode selected', async ({ page, jf }) => {
+    const episode = await jf.itemId(testShowEpisode(1, 2))
+    await openDetails(page, jf.provision.playlistId)
+    await page.locator('.btnPlay:visible').click()
+    await expectPlaying(page)
+    await jf.next(page)
+    expect(await jf.nowPlaying(page)).toBe(episode)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+    await expect(isSelected(page, episode)).toBeAttached()
+})
+
+const nonMemberCases: [string, (jf: Jellyfin) => string][] = [
+    ['playlist', jf => jf.provision.playlistId],
+    ['collection', jf => jf.provision.collectionId],
+]
+for (const [name, containerOf] of nonMemberCases) {
+    test(`a movie that is no member, started on a ${name} page: its own group, the source is gone`, async ({ page, jf }) => {
+        const movie = await jf.itemId(partMovie)
+        await startFromDetails(page, jf, containerOf(jf), movie)
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Search Collections/Playlists')
+        expect(await recordedSource(page, jf)).toBe(404)
+    })
+}
+
+test('back to the playlist page and Play again: the playlist again', async ({ page, jf }) => {
+    await openDetails(page, jf.provision.playlistId)
+    await page.locator('.btnPlay:visible').click()
+    await expectPlaying(page)
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+
+    await page.goBack()
+    await page.waitForURL(url => url.hash.includes(`id=${jf.provision.playlistId}`))
+    await expect(page.locator('.btnPlay:visible').first()).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await page.locator('.btnPlay:visible').click()
+    await expectPlaying(page)
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+})
+
+// Reload: the frontend keeps groups for 5 minutes, this checks what the server answers.
+test('playlist deleted after starting from it: the next playback gets the default groups', async ({ page, jf }) => {
+    const movie = await jf.itemId(sharedMovie('Two'))
+    const { Id: playlistId } = await jf.api<{ Id: string }>('POST', '/Playlists', {
+        Name: 'Deleted Test Playlist', Ids: [movie], UserId: jf.provision.userId, MediaType: 'Video',
+    })
+    let deleted = false
+    try {
+        await startFromDetails(page, jf, playlistId, movie)
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Deleted Test Playlist')
+
+        await jf.api('DELETE', `/Items/${playlistId}`)
+        deleted = true
+        await reloadWebClient(page)
+        await jf.play(page, movie)
+        await openPreview(page)
+        await expect(popupTitle(page)).toHaveText('Search Collections/Playlists')
+        expect(await listedIds(page)).toEqual([movie])
+    } finally {
+        if (!deleted) await jf.api('DELETE', `/Items/${playlistId}`)
     }
 })

@@ -5,8 +5,20 @@ import { expect, test } from '../lib/test'
 // 12 stores the session's queue only on playback stop (jellyfin a3b2b9c07f), the first entry still sees the old queue.
 // So the tests check from the second entry on, where all versions have it.
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, playQueue }, testInfo) => {
+    if (!testInfo.title.startsWith('DisablePlayQueue')) await playQueue.enable()
     await page.goto('/web/')
+})
+
+test('DisablePlayQueue from the server: queue in another order keeps the season', async ({ page, jf }) => {
+    const queue = await Promise.all([testShowEpisode(1, 5), testShowEpisode(2, 3), testShowEpisode(1, 2)].map(p => jf.itemId(p)))
+    await jf.play(page, queue)
+    await jf.next(page)
+    expect(await jf.nowPlaying(page)).toBe(queue[1])
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Season 2')
+    await expect(isSelected(page, queue[1])).toBeAttached()
 })
 
 test('queue in another order ("Shuffle") shows as "Play Queue"', async ({ page, jf }, testInfo) => {

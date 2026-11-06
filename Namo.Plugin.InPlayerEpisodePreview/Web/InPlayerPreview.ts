@@ -350,7 +350,8 @@ function viewShowEventHandler(): void {
         logger.debug("Loading video view")
 
         // New playback can bring a new play queue (e.g. "Shuffle")
-        programDataStore.invalidateGroupsCache()
+        if (!programDataStore.pluginSettings.DisablePlayQueue)
+            programDataStore.invalidateGroupsCache()
 
         let previewButton: PreviewButtonTemplate | null = null
         let previewButtonLoading: boolean = false
@@ -399,7 +400,8 @@ function viewShowEventHandler(): void {
             const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.ITEM_PREVIEW_DATA}`
                 .replace('{userId}', userId)
                 .replace('{deviceId}', ApiClient.deviceId())
-                .replace('{itemId}', itemId))
+                .replace('{itemId}', itemId),
+                programDataStore.pluginSettings.DisablePlayQueue ? undefined : { includePlayQueue: true })
             const raw = await ApiClient.ajax({ type: 'GET', url, dataType: 'json' })
             return {
                 itemType: raw.ItemType,

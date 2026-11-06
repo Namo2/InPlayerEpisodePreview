@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
+using System.Text.Json;
 using Microsoft.Net.Http.Headers;
 using Jellyfin.Data.Enums;
 using MediaBrowser.Controller.Dto;
@@ -71,6 +72,11 @@ public class InPlayerPreviewController : ControllerBase
     private const string IntroPreviewType = "Intro";
 
     private const string PlayQueueGroupName = "Play Queue";
+
+    /// <summary>
+    /// Plugin setting override until this feature is ready for all versions
+    /// </summary>
+    private const bool DisablePlayQueue = true;
 
     /// <summary>
     /// jellyfin-web loads at most 300 items by id (getItemsForPlayback).
@@ -325,10 +331,12 @@ public class InPlayerPreviewController : ControllerBase
     /// <summary>
     /// Returns preview data for the given item
     /// </summary>
+    /// <param name="includePlayQueue">Whether a play queue in another order replaces the default groups.</param>
     [HttpGet("Users/{userId}/{deviceId}/Items/{itemId}/PreviewData")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> GetItemPreviewData([FromRoute] Guid userId, [FromRoute] string deviceId, [FromRoute] Guid itemId)
+    public async Task<ActionResult> GetItemPreviewData([FromRoute] Guid userId, [FromRoute] string deviceId, [FromRoute] Guid itemId,
+        [FromQuery] bool includePlayQueue = false)
     {
         var user = _userManager.GetUserById(userId);
         if (user is null)
@@ -345,6 +353,8 @@ public class InPlayerPreviewController : ControllerBase
         }
 
         var (preview, getPlayOrder) = GetDefaultPreviewData(user, deviceId, item);
+        if (!includePlayQueue)
+            return Ok(preview);
 
         // Queue in another order (e.g. from "Shuffle" or "Play All") replaces the default groups
         var session = await ResolveCurrentSessionAsync();
@@ -690,6 +700,8 @@ public class InPlayerPreviewController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult GetPluginSettings()
     {
-        return new OkObjectResult(_config);
+        var settings = JsonSerializer.SerializeToNode(_config)!.AsObject();
+        settings[nameof(DisablePlayQueue)] = DisablePlayQueue;
+        return new OkObjectResult(settings);
     }
 }

@@ -42,8 +42,9 @@ test('movie after an intro: its own group, no "Play Queue"', async ({ page, jf }
     expect(await listedIds(page)).toEqual([movie])
 })
 
-test('queue in another order after an intro: "Play Queue" without the intro', async ({ page, jf }) => {
+test('queue in another order after an intro: "Play Queue" without the intro', async ({ page, jf, playQueue }) => {
     const queue = await Promise.all([testShowEpisode(1, 5), testShowEpisode(2, 3), testShowEpisode(1, 2)].map(p => jf.itemId(p)))
+    await playQueue.enable()
     await page.goto('/web/')
     await jf.play(page, queue, { pause: false })
     await expectPlayingAfterIntro(page, jf, queue[0])

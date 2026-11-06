@@ -74,10 +74,11 @@ test('playlists library, play button on the playlist card: playlist is the group
     await expect(isSelected(page, await jf.itemId(collectionMovie('C')))).toBeAttached()
 })
 
-test('series details page, Shuffle: queue shows as "Play Queue", playing entry selected', async ({ page, jf, server }, testInfo) => {
+test('series details page, Shuffle: queue shows as "Play Queue", playing entry selected', async ({ page, jf, server, playQueue }, testInfo) => {
     test.skip(server === '12', 'Queue group on 12 comes from the second entry on, and a one-season show then hits the pinned groups cache bug (queue.spec.ts).')
 
     const { Items } = await jf.api<{ Items: { SeriesId: string }[] }>('GET', `/Items?userId=${jf.provision.userId}&ids=${await jf.itemId(longShowEpisode(1))}`)
+    await playQueue.enable()
     await page.goto(`/web/#/details?id=${Items[0].SeriesId}`)
     const shuffle = page.locator('.btnShuffle:visible')
     await expect(shuffle).toBeVisible()

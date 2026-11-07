@@ -72,6 +72,7 @@ test('same item twice in a playlist: each copy expands and starts on its own', a
     })
     try {
         await openDetails(page, playlistId)
+        await jf.ensureRemoteControl(page)
         await page.locator('.btnPlay:visible').click()
         await expectPlaying(page)
 
@@ -336,6 +337,7 @@ test('▶ on another entry of the playlist group: reopen stays in the playlist, 
 test('next in a playlist from a movie to an episode: stays in the playlist, the episode selected', async ({ page, jf }) => {
     const episode = await jf.itemId(testShowEpisode(1, 2))
     await openDetails(page, jf.provision.playlistId)
+    await jf.ensureRemoteControl(page)
     await page.locator('.btnPlay:visible').click()
     await expectPlaying(page)
     await jf.next(page)

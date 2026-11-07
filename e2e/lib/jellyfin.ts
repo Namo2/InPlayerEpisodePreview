@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
+import { requestsAnswered } from './requests'
 
 // Keys match the jf-use.sh argument.
 export const servers: Record<string, { port: number, version: string }> = {
@@ -208,19 +209,28 @@ export class Jellyfin {
     }
 
     /**
-     * session() for a page that may have just loaded.
+     * session() for a page that may have just loaded. play() calls it. Call it before playback started with jellyfin-web's own buttons,
+     * if the test sends remote commands later: once the video plays, a reload would end it.
      * 10.10 creates sessions non-atomically (SessionManager.GetSessionInfo). The web client's first requests race with its
      * websocket connect, and the socket can stay on a session that got overwritten. That page never gets remote-controllable.
      * A reload connects a new socket.
+     * The overwrite can come seconds after the first check: a request that missed the session stores its own when it ends.
+     * Requests sent after the session existed find it. So the check waits for the answers to the requests sent so far, then checks again.
      */
-    private async sessionAfterLoad(page: Page): Promise<Session> {
+    async ensureRemoteControl(page: Page): Promise<Session> {
         for (let reloads = 0; reloads < 3; reloads++) {
             try {
-                return await this.session(page, 8_000)
+                await this.session(page, 8_000)
             } catch (e) {
                 console.warn(`Reloading the page, no remote-controllable session: ${(e as Error).message.slice(0, 80)}`)
                 await page.reload({ waitUntil: 'networkidle' })
+                continue
             }
+            await requestsAnswered(page)
+            const session = await this.session(page, 2_000).catch(() => undefined)
+            if (session) return session
+            console.warn('Reloading the page, its remote-controllable session got replaced')
+            await page.reload({ waitUntil: 'networkidle' })
         }
         return this.session(page)
     }
@@ -232,7 +242,7 @@ export class Jellyfin {
      */
     private async sendPlay(page: Page, query: string): Promise<void> {
         for (let reloads = 0; ; reloads++) {
-            const { Id } = await this.sessionAfterLoad(page)
+            const { Id } = await this.ensureRemoteControl(page)
             await this.api('POST', `/Sessions/${Id}/Playing?${query}`)
             try {
                 return await page.waitForURL(/\/video/, { timeout: reloads < 2 ? 15_000 : undefined })

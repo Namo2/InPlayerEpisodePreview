@@ -1,5 +1,6 @@
 import { expect, test as base } from '@playwright/test'
 import { Jellyfin, pluginId, type Provision, readProvision, type TestUser, UserClient } from './jellyfin'
+import { trackRequests } from './requests'
 
 // Logger.ts writes this prefix. The script path is in the stack of an error the plugin throws.
 const pluginLogPrefix = '[InPlayerEpisodePreview]'
@@ -36,6 +37,7 @@ export const test = base.extend<{
     jf: async ({ baseURL, provision }, use) => use(new Jellyfin(baseURL!, provision)),
     // The plugin catches most of its errors, logs them and goes on. A test that checks something else would pass, so this check runs on all of them.
     page: async ({ page, jf, cinemaMode, allowedPluginErrors }, use) => {
+        trackRequests(page)
         const errors: string[] = []
         page.on('console', message => {
             if (message.type() === 'error' && message.text().startsWith(pluginLogPrefix)) errors.push(message.text())

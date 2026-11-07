@@ -303,13 +303,18 @@ test('MaxResumePct 50: the playing entry counts as played from 50 %', async ({ p
     }
 })
 
-test('rewatching a played entry: the count stays, also past MaxResumePct', async ({ page, jf, pluginConfig }) => {
+// 10.x marks a played item unplayed when its playback starts (SessionManager.OnPlaybackStart), Jellyfin v12 keeps it played.
+// The plugin follows the server: on 10.x the entry counts again past MaxResumePct.
+test('rewatching a played entry: counted once, also past MaxResumePct', async ({ page, jf, pluginConfig, server }) => {
     await pluginConfig.set({ WatchCountDisplayMode: 0, ShowWatchedCount: true })
     const playing = await jf.itemId(flatShowEpisode(2, 4))
     await jf.setPlayed(playing, true)
     await page.goto('/web/')
     await jf.play(page, playing)
     await openPreview(page)
+    const playedButton = expect(page.locator(`#playStateButton-${playing}`))
+    if (server === '12') await playedButton.toHaveAttribute('data-played', 'true')
+    else await playedButton.not.toHaveAttribute('data-played', 'true')
     const before = await playedCount(titleCount(page), 4)
 
     await jf.seek(page, 30)
@@ -318,7 +323,7 @@ test('rewatching a played entry: the count stays, also past MaxResumePct', async
 
     await jf.seek(page, 57)
     await expect(progressBar(page, playing)).toHaveAttribute('style', /width:\s*9[45]\./)
-    await expect(titleCount(page)).toHaveText(`${before}/4 watched`)
+    await expect(titleCount(page)).toHaveText(`${server === '12' ? before : before + 1}/4 watched`)
 })
 
 test('quarter speed: "Ends at" of the other entries follows too', async ({ page, jf }) => {

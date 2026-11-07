@@ -292,6 +292,7 @@ test('Shuffle on a playlist page: "Play Queue" in the shuffled order instead of 
     const { Items } = await jf.api<{ Items: { Id: string }[] }>('GET', `/Playlists/${jf.provision.playlistId}/Items?userId=${jf.provision.userId}`)
     const playlist = Items.map(i => i.Id)
     await openDetails(page, jf.provision.playlistId)
+    await jf.ensureRemoteControl(page)
     await page.locator('.btnShuffle:visible').click()
     await expectPlaying(page)
     await jf.next(page)
@@ -318,6 +319,7 @@ test('Play on a collection page: the collection if the play order is the same, e
     const { Id: collectionId } = await jf.api<{ Id: string }>('POST', `/Collections?name=Order%20Test%20Collection&ids=${two},${three},${one}`)
     try {
         await openDetails(page, collectionId)
+        await jf.ensureRemoteControl(page)
         await page.locator('.btnPlay:visible').click()
         await expectPlaying(page)
         await jf.next(page)

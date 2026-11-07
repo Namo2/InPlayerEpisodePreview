@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { videoState } from './jellyfin'
+import { markHeld } from './requests'
 
 /** Login form of jellyfin-web, the page must show it. */
 export async function logInThroughUi(page: Page, user: string, password: string): Promise<void> {
@@ -65,6 +66,8 @@ export async function expectNoPreviewButton(page: Page): Promise<void> {
  * The plugin looks up the item's type on this route. A start before the answer doesn't count as coming from a collection.
  */
 export async function openDetails(page: Page, itemId: string): Promise<void> {
+    // The load event of /web/ comes before jellyfin-web's start redirect to home. That redirect replaces a route set in between.
+    if (/\/web\/$/.test(page.url())) await page.waitForURL(/\/web\/#\/./)
     await page.goto(`/web/#/details?id=${itemId}`)
     await expect(page.locator('.btnPlay:visible').first()).toBeVisible()
     await page.waitForLoadState('networkidle')
@@ -123,6 +126,7 @@ export async function holdRequests(page: Page, url: RegExp | ((url: URL) => bool
     let release = (): void => {}
     const released = new Promise<void>(resolve => { release = resolve })
     await page.route(url, async route => {
+        markHeld(route.request())
         await released
         await route.continue()
     })

@@ -1,9 +1,9 @@
 import { type Locator, type Page } from '@playwright/test'
 import { type Jellyfin } from '../lib/jellyfin'
-import { collectionMovie, partMovie, sharedMovie, testShowEpisode, versionMovie } from '../lib/media'
+import { bulkVideo, bulkVideoCount, collectionMovie, partMovie, sharedMovie, testShowEpisode, versionMovie } from '../lib/media'
 import {
-    expectPlaying, holdRequests, isSelected, listedIds, listEntries, openDetails, openPreview, playButton, popupTitle, reloadWebClient,
-    scrollList,
+    expectPlaying, holdRequests, isSelected, listedIds, listEntries, openDetails, openPreview, playButton, playedCount, popupTitle,
+    reloadWebClient, scrollList, titleCount,
 } from '../lib/player'
 import { expect, test } from '../lib/test'
 
@@ -406,4 +406,65 @@ test('shuffle toggled in the player: the list stays in series order', async ({ p
         expect([...shuffled].sort()).toEqual([...inOrder].sort())
         expect(shuffled).not.toEqual(inOrder)
     }
+})
+
+// jellyfin-web loads at most 300 items by id for one PlayNow (getItemsForPlayback). So ▶ in the "Play Queue" group sends at most 300
+// (MaxPlayRequestItems in StartMedia): the started entry and the ones after it, filled up with the ones before it.
+
+/**
+ * Plays all Bulk Videos as a queue, in reverse: not the library's order, so it lists as "Play Queue". Then moves to the second entry.
+ * The second half comes with PlayLast: one PlayNow takes 300. Halves also keep the query string below Kestrel's 8 KB request line.
+ * The clock has to be installed before the page loaded. It skips the groups cache's 5 minutes: the first entry cached the queue
+ * without the second half on 10.x, and the library on 12 (stale session queue).
+ */
+async function playLongQueue(page: Page, jf: Jellyfin): Promise<string[]> {
+    const queue = await Promise.all(Array.from({ length: bulkVideoCount }, (_, i) => jf.itemId(bulkVideo(bulkVideoCount - i))))
+    const half = queue.length / 2
+    await jf.play(page, queue.slice(0, half))
+    // jellyfin-web reports the queue right after PlayLast added to it (playlistitemadd).
+    const added = page.waitForRequest(request => request.url().endsWith('/Sessions/Playing/Progress')
+        && request.postDataJSON()?.NowPlayingQueue?.length === queue.length)
+    await jf.api('POST', `/Sessions/${(await jf.session(page)).Id}/Playing?playCommand=PlayLast&itemIds=${queue.slice(half).join(',')}`)
+    await added
+    await jf.next(page)
+    // 12 stores the queue from the first entry's stop.
+    await expect.poll(async () => (await sessionQueue(page, jf)).length, { message: 'whole queue in the session' }).toBe(queue.length)
+    await page.clock.fastForward('05:01')
+    return queue
+}
+
+test('queue of 320 entries: listed whole, ▶ sends the started entry and the 299 after it', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ WatchCountDisplayMode: 0, ShowWatchedCount: true })
+    await page.clock.install()
+    await reloadWebClient(page)
+    const queue = await playLongQueue(page, jf)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+    await expect(isSelected(page, queue[1])).toBeAttached()
+    await playedCount(titleCount(page), queue.length)
+
+    await playButton(page, queue[5]).click()
+    await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(queue[5])
+    // 12 stores the new queue on the next stop.
+    await jf.next(page)
+    expect(await jf.nowPlaying(page)).toBe(queue[6])
+    await expect.poll(() => sessionQueue(page, jf), { message: 'queue sent with ▶' }).toEqual(queue.slice(5, 305))
+})
+
+test('queue of 320 entries: ▶ with fewer than 299 entries after it sends the last 300', async ({ page, jf }) => {
+    await page.clock.install()
+    await reloadWebClient(page)
+    const queue = await playLongQueue(page, jf)
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Play Queue')
+    // Pages 1 and 2 around the playing entry. Page 3 holds entry 26.
+    await scrollUntil(page, 'end', 30)
+
+    await playButton(page, queue[25]).click()
+    await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(queue[25])
+    await jf.next(page)
+    expect(await jf.nowPlaying(page)).toBe(queue[26])
+    await expect.poll(() => sessionQueue(page, jf), { message: 'queue sent with ▶' }).toEqual(queue.slice(20))
 })

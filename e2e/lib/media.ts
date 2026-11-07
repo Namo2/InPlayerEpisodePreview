@@ -41,3 +41,7 @@ export const homeVideo = 'homevideos/Clip 1.webm'
  */
 export const folderVideo = (path: 'Loose Clip' | 'Trip A/Beach' | 'Trip A/Hike' | 'Trip B/Arrival' | 'Trip B/Day 1/Morning' | 'Trip B/Day 2/Evening'
     | 'Stacked/Concert-part1' | 'Stacked/Encore' | `Long Trip/Stop ${string}`): string => `folders/${path}.webm`
+
+/** Library "Bulk Videos": "Entry 001" to "Entry 320" at its root. More than the 300 items jellyfin-web loads for one PlayNow. */
+export const bulkVideoCount = 320
+export const bulkVideo = (n: number): string => `bulk/Entry ${String(n).padStart(3, '0')}.webm`

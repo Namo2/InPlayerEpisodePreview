@@ -18,7 +18,6 @@ async function patchGroupItems(page: Page, patches: Record<string, object>): Pro
 const details = (page: Page, itemId: string) => page.locator(`#item-${itemId}-details`)
 
 test('entry without a runtime (mock): no NaN in the details row', async ({ page, jf }) => {
-    test.fail(true, 'Known bug: ItemDetails shows a missing RunTimeTicks as "NaNm" and "Ends at NaN:NaN".')
     const entry = await jf.itemId(testShowEpisode(2, 2))
     await patchGroupItems(page, { [entry]: { RunTimeTicks: undefined } })
     await page.goto('/web/')
@@ -31,7 +30,6 @@ test('entry without a runtime (mock): no NaN in the details row', async ({ page,
 })
 
 test('runtime of a day or more (mock): the days stay in the runtime', async ({ page, jf }) => {
-    test.fail(true, 'Known bug: formatRunTime takes the hours % 24. 25 h shows as "1h 0m".')
     const entry = await jf.itemId(testShowEpisode(2, 3))
     await patchGroupItems(page, { [entry]: { RunTimeTicks: 25 * 3600 * ticksPerSecond } })
     await page.goto('/web/')
@@ -42,8 +40,7 @@ test('runtime of a day or more (mock): the days stay in the runtime', async ({ p
     await expect(details(page, entry)).toContainText(/\b(25h|1d)\b/)
 })
 
-test('entry without an image (mock): no image request with tag=undefined', async ({ page, jf }) => {
-    test.fail(true, 'Known bug: the image URL takes PrimaryImageTag as is, also when it is missing.')
+test('entry without an image (mock): no image request with tag=undefined', async ({ page, jf }, testInfo) => {
     const entry = await jf.itemId(testShowEpisode(2, 4))
     await patchGroupItems(page, { [entry]: { PrimaryImageTag: undefined } })
     const undefinedTags: string[] = []
@@ -60,4 +57,5 @@ test('entry without an image (mock): no image request with tag=undefined', async
     await page.waitForTimeout(1000)
     expect(undefinedTags).toEqual([])
     await expect(thumbnail(page, entry)).not.toHaveAttribute('style', /tag=undefined/)
+    await page.locator(`#item-${entry}`).screenshot({ path: testInfo.outputPath('no-image.png') })
 })

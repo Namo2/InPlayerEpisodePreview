@@ -51,6 +51,10 @@ const indexNumberHtml = (item: PreviewItem, groupType: ItemType): string => {
     return `<span>${item.IndexNumber}</span>`
 }
 
+// Null without a tag: the item has no primary image, a request would only get a 404
+const primaryImageUrl = (itemId: string, imageTag?: string): string | null =>
+    imageTag ? `../Items/${itemId}/Images/Primary?tag=${imageTag}` : null
+
 export class ListElementTemplate extends BaseTemplate {
     private readonly quickActionContainer: HTMLElement
     private playStateIcon: PlayStateIconTemplate
@@ -88,7 +92,7 @@ export class ListElementTemplate extends BaseTemplate {
         const details: ItemDetailsTemplate = new ItemDetailsTemplate(detailsContainer, -1, this.item)
         details.render()
 
-        const backgroundImageStyle: string = `background-image: url('../Items/${this.item.Id}/Images/Primary?tag=${this.item.PrimaryImageTag}')`
+        const imageUrl: string | null = primaryImageUrl(this.item.Id, this.item.PrimaryImageTag)
 
         const shouldBlur: boolean = !(this.programDataStore.pluginSettings.OnlyBlurUnwatched && this.item.UserData.Played)
 
@@ -124,7 +128,7 @@ export class ListElementTemplate extends BaseTemplate {
                         <button id="previewItemImageCard-${this.item.Id}"
                                 class="cardImageContainer cardContent itemAction lazy blurhashed lazy-image-fadein-fast ${this.programDataStore.pluginSettings.BlurThumbnail && shouldBlur ? 'blur' : ''}"
                                 data-action="link"
-                                style="${backgroundImageStyle}">
+                                style="${imageUrl ? `background-image: url('${imageUrl}')` : ''}">
                         </button>
                         ${this.programDataStore.pluginSettings.ShowWatchProgress && this.item.UserData.PlayedPercentage ?
                             `<div class="innerCardFooter fullInnerCardFooter innerCardFooterClear itemProgressBar">
@@ -361,7 +365,8 @@ export class ListElementTemplate extends BaseTemplate {
             ? [version.Item.Id, version.Item.PrimaryImageTag]
             : [this.item.Id, this.item.PrimaryImageTag]
         const imageCard = document.getElementById(`previewItemImageCard-${this.item.Id}`)
-        if (imageCard) imageCard.style.backgroundImage = `url('../Items/${imageItemId}/Images/Primary?tag=${imageTag}')`
+        const imageUrl = primaryImageUrl(imageItemId, imageTag)
+        if (imageCard) imageCard.style.backgroundImage = imageUrl ? `url('${imageUrl}')` : ''
 
         const description = element.querySelector('.previewItemDescription')
         const content = element.querySelector('.previewListItemContent')

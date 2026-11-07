@@ -129,7 +129,6 @@ const pluginLogs = (page: Page): { type: string, text: string }[] => {
 }
 
 test('LogLevel None: no plugin output in the console', async ({ page, jf, pluginConfig }) => {
-    test.fail(true, 'Known bug: initialize() logs "initialized" before the settings arrive, at the default level Information.')
     await pluginConfig.set({ LogLevel: 0 })
     const logs = pluginLogs(page)
     await page.goto('/web/')

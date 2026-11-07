@@ -289,8 +289,6 @@ test('playlist across pages (page size 2): numbered by position, also the prepen
 })
 
 test("started at the playlist's last entry (page size 1): that entry selected, the rest loads before it", async ({ page, jf, pluginConfig }) => {
-    test.fail(true, 'Known bug: loading stops after one page when the entries do not fill the list. loadPreviousPage checks the scroll position '
-        + 'again while loadingBackward is still set (ListElementFactory.attachScrollPagination), and without a scrollbar no scroll event retries.')
     await pluginConfig.set({ EpisodePageSize: 1 })
     const clip = await jf.itemId(homeVideo)
     await startFromDetails(page, jf, jf.provision.playlistId, clip)

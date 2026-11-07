@@ -62,7 +62,6 @@ test('show without season folders: playing season lists, all seasons switchable'
 })
 
 test('season picked from the group list: the playing entry is in view', async ({ page, jf }) => {
-    test.fail(true, 'Known bug: picking a group from the group list never scrolls to the playing entry.')
     const playing = await jf.itemId(longShowEpisode(25))
     await jf.play(page, playing)
     await openPreview(page)

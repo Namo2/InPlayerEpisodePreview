@@ -647,12 +647,8 @@ function viewShowEventHandler(): void {
                     .catch((ex: unknown) => logger.error(`Couldn't load watched count for group ${programDataStore.activeGroup?.groupId}`, ex))
             }
 
-            // scroll to the item that is currently playing
-            const activeItem = contentDiv.querySelector('.selectedListItem') 
-            if (!activeItem) {
+            if (!listElementFactory.scrollToSelectedItem(contentDiv))
                 logger.error("Couldn't find active media source element in preview list. This should never happen", programDataStore)
-            }
-            activeItem?.parentElement.scrollIntoView()
         }
     }
     function unloadVideoView(): void {

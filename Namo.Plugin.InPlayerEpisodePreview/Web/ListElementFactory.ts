@@ -135,6 +135,7 @@ export class ListElementFactory {
             const spinner = this.createSpinnerElement()
             parentDiv.appendChild(spinner)
 
+            let loadedCount = 0
             try {
                 const { items, totalRecordCount: newTotalRecordCount } = await loadPage(totalLoaded)
                 if (this.isViewGone(parentDiv, viewToken)) return
@@ -143,15 +144,16 @@ export class ListElementFactory {
                 await this.createItemElements(items, parentDiv, totalLoaded)
                 totalLoaded += items.length
                 totalRecordCount = newTotalRecordCount
-
-                // The newly loaded page might still not fill the container, so re-check right away.
-                checkScrollPosition()
+                loadedCount = items.length
             } catch (ex: unknown) {
                 this.logger.error(`Couldn't load next page of items (startIndex ${totalLoaded})`, ex)
                 spinner.remove()
             } finally {
                 loadingForward = false
             }
+            
+            if (loadedCount) 
+                checkScrollPosition()
         }
 
         const loadPreviousPage = async (): Promise<void> => {
@@ -164,6 +166,7 @@ export class ListElementFactory {
             const pageSize = this.programDataStore.pluginSettings.EpisodePageSize
             const newStartIndex = Math.max(0, loadedStartIndex - pageSize)
 
+            let loadedCount = 0
             try {
                 const { items } = await loadPage(newStartIndex)
                 if (this.isViewGone(parentDiv, viewToken)) return
@@ -173,14 +176,16 @@ export class ListElementFactory {
                 await this.prependItemElements(items, parentDiv, newStartIndex)
                 parentDiv.scrollTop += parentDiv.scrollHeight - scrollHeightBeforePrepend
                 loadedStartIndex = newStartIndex
-
-                checkScrollPosition()
+                loadedCount = items.length
             } catch (ex: unknown) {
                 this.logger.error(`Couldn't load previous page of items (startIndex ${newStartIndex})`, ex)
                 spinner.remove()
             } finally {
                 loadingBackward = false
             }
+
+            // Same as in loadNextPage
+            if (loadedCount) checkScrollPosition()
         }
 
         const checkScrollPosition = (): void => {
@@ -203,6 +208,13 @@ export class ListElementFactory {
 
         parentDiv.addEventListener('scroll', checkScrollPosition)
         checkScrollPosition()
+    }
+
+    // Scrolls the selected entry, the playing one, into view. False if the list doesn't hold it.
+    public scrollToSelectedItem(parentDiv: HTMLElement): boolean {
+        const selected = parentDiv.querySelector('.selectedListItem')
+        selected?.parentElement.scrollIntoView()
+        return !!selected
     }
 
     public async createLazyItemList(
@@ -284,6 +296,7 @@ export class ListElementFactory {
 
                 try {
                     await this.createLazyItemList(parentDiv, (startIndex) => loadItems(groups[i].groupId, startIndex), viewToken, initialPage, initialOffset)
+                    if (!this.isViewGone(parentDiv, viewToken)) this.scrollToSelectedItem(parentDiv)
                 } catch (ex: unknown) {
                     this.logger.error(`Couldn't load items for group ${groups[i].groupId}`, ex)
                 }

@@ -195,7 +195,7 @@ export class ListElementTemplate extends BaseTemplate {
         `
     }
 
-    public render(clickHandler: Function): void {
+    public render(clickHandler: Function): HTMLElement {
         const renderedElement: HTMLElement = this.addElementToContainer()
         renderedElement.addEventListener('click', (e) => clickHandler(e))
         
@@ -211,7 +211,7 @@ export class ListElementTemplate extends BaseTemplate {
         const startPlayback = async (e: MouseEvent): Promise<void> => {
             e.stopPropagation()
             if (this.versions.length) {
-                this.playSelectedVersion()
+                await this.playSelectedVersion()
                 return
             }
 
@@ -232,6 +232,14 @@ export class ListElementTemplate extends BaseTemplate {
 
         if (this.programDataStore.pluginSettings.ShowAlternateVersions && (this.item.MediaSourceCount ?? 0) > 1)
             this.renderVersionSelect()
+
+        return renderedElement
+    }
+
+    // Playing entry changed. Switch button is off only for the playing version.
+    public onPlayingItemChanged(): void {
+        if (this.versions.length)
+            this.versionSelect.setButtonEnabled(!(this.isPlaying && this.versionSelect.selectedVersionId === this.playingVersionId))
     }
 
     // Versions load once the item gets expanded
@@ -287,8 +295,12 @@ export class ListElementTemplate extends BaseTemplate {
         return result?.HasUserDataPerVersion && firstVersion?.Item.UserData.PlaybackPositionTicks ? firstVersion : undefined
     }
 
-    private playSelectedVersion(): void {
-        const version = this.versions.find(v => v.Id === this.versionSelect.selectedVersionId)
+    private async playSelectedVersion(): Promise<void> {
+        const versionId = this.versionSelect.selectedVersionId
+        // Playing entry starts at the video's position. Otherwise the saved one counts.
+        // It can have changed since the versions loaded, e.g. by a played toggle.
+        const current = this.isPlaying ? null : await this.playbackHandler.getVersions(this.item.Id)
+        const version = current?.Versions.find(v => v.Id === versionId) ?? this.versions.find(v => v.Id === versionId)
         if (version) this.startVersion(version)
     }
 

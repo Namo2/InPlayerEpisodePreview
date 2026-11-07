@@ -156,6 +156,7 @@ function setPlayingItem(itemId: string): void {
     setItemOverlayActive(previousItemId, false)
     setItemOverlayActive(itemId, true)
     onPlayingItemLeft(programDataStore, previousItemId)
+    listElementFactory.onPlayingItemChanged(previousItemId, itemId)
 }
 
 let lastTrackedPositionSecond: number = -1

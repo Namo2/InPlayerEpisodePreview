@@ -74,6 +74,7 @@ function initialize() {
         .then((config: PluginSettings) => {
             programDataStore.pluginSettings = config
             logger.setLogLevel(config.LogLevel)
+            logger.info("InPlayerEpisodePreview initialized")
         })
         .catch((ex: unknown) => logger.error("Couldn't load plugin settings, falling back to defaults", ex))
 
@@ -81,8 +82,6 @@ function initialize() {
     ApiClient.ajax({ type: 'GET', url: serverSettingsUrl, dataType: 'json' })
         .then((config: ServerSettings) => programDataStore.serverSettings = config)
         .catch((ex: unknown) => logger.error("Couldn't load server settings, falling back to defaults", ex))
-
-    logger.info("InPlayerEpisodePreview initialized")
 }
 initialize()
 

@@ -139,7 +139,6 @@ test('▶ on a collapsed entry resumes at the saved position, on the version tha
 })
 
 test('popup kept open (AutoClosePreview off): switch button on a non-playing entry starts the version, then is disabled', async ({ page, jf, pluginConfig, playQueue }) => {
-    test.fail(true, 'Known bug: startVersion sets the button state before the entry is the playing one. Nothing updates it after.')
     await playQueue.enable()
     await pluginConfig.set({ AutoClosePreview: false })
     const { movie, fourK } = await versionsWithoutProgress(page, jf)
@@ -162,7 +161,6 @@ test('popup kept open (AutoClosePreview off): switch button on a non-playing ent
 
 // Marking played clears the saved position. Jellyfin v12 propagates played to all versions.
 test('played toggle after the versions loaded, then switch button: starts at the position the server has now', async ({ page, jf, server, playQueue }) => {
-    test.fail(true, 'Known bug: startVersion takes the position from the versions as loaded, before the played toggle cleared it.')
     await playQueue.enable()
     const { movie, fourK } = await versionsWithoutProgress(page, jf)
     const saved = server === '12' ? fourK : movie

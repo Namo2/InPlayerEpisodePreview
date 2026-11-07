@@ -87,7 +87,6 @@ test('popup kept open (AutoClosePreview off): play buttons follow the playing en
 })
 
 test('popup kept open (AutoClosePreview off): ▶ on a collapsed entry selects and expands it', async ({ page, jf, pluginConfig }) => {
-    test.fail(true, 'Known bug: a new playing entry only moves the overlay and the ▶ state (setPlayingItem), not the selection and expansion.')
     await pluginConfig.set({ AutoClosePreview: false })
     await page.goto('/web/')
     const first = await jf.itemId(testShowEpisode(1, 2))

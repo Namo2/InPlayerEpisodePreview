@@ -17,6 +17,9 @@ import {Logger} from "./Services/Logger";
 const numberByPositionTypes: Set<ItemType> = new Set([ItemType.Playlist, ItemType.BoxSet, ItemType.Folder, ItemType.Movie])
 
 export class ListElementFactory {
+    // Template of each rendered entry element
+    private readonly templates = new WeakMap<Element, ListElementTemplate>()
+
     constructor(private playbackHandler: PlaybackHandler, private programDataStore: ProgramDataStore, private logger: Logger) { }
 
     public async createItemElements(items: PreviewItem[], parentDiv: HTMLElement, offset: number = 0): Promise<void> {
@@ -46,26 +49,49 @@ export class ListElementFactory {
         template.ensureVersionsLoaded();
     }
 
+    // Collapses all entries, then expands and selects this one
+    private selectItem(itemId: string, template: ListElementTemplate): void {
+        document.querySelectorAll(".previewListItemContent").forEach((element: Element): void => {
+            element.classList.add('hide');
+            element.classList.remove('selectedListItem');
+        });
+
+        const itemContainer: Element = document.getElementById(`item-${itemId}`).querySelector('.previewListItemContent');
+        this.expandItem(itemContainer, true, template);
+        itemContainer.parentElement.scrollIntoView({ block: "start" });
+    }
+
+    private templateOf(itemId: string | null): ListElementTemplate | undefined {
+        const element = itemId ? document.getElementById(`item-${itemId}`) : null
+        return element ? this.templates.get(element) : undefined
+    }
+
+    // Selection, expansion and the version switch button follow the playing entry, if it is listed
+    public onPlayingItemChanged(previousItemId: string | null, itemId: string): void {
+        this.templateOf(previousItemId)?.onPlayingItemChanged()
+        const template = this.templateOf(itemId)
+        if (!template) return
+
+        template.onPlayingItemChanged()
+        if (this.programDataStore.pluginSettings.ExpandAllItems) {
+            document.querySelectorAll('.previewListItemContent.selectedListItem').forEach(element => element.classList.remove('selectedListItem'))
+            document.getElementById(`item-${itemId}`).querySelector('.previewListItemContent')?.classList.add('selectedListItem')
+        } else {
+            this.selectItem(itemId, template)
+        }
+    }
+
     private async renderItem(item: PreviewItem, parentDiv: HTMLElement, positionAfterIndex: number): Promise<void> {
         const itemListElementTemplate = new ListElementTemplate(parentDiv, positionAfterIndex, item, this.playbackHandler, this.programDataStore);
-        itemListElementTemplate.render((e: MouseEvent) => {
+        const renderedElement = itemListElementTemplate.render((e: MouseEvent) => {
             e.stopPropagation();
 
             // when every item is already expanded, there's nothing left to toggle
             if (this.programDataStore.pluginSettings.ExpandAllItems) return;
 
-            // hide item content for all existing items in the preview list
-            document.querySelectorAll(".previewListItemContent").forEach((element: Element): void => {
-                element.classList.add('hide');
-                element.classList.remove('selectedListItem');
-            });
-
-            const itemContainer: Element = document.getElementById(`item-${item.Id}`).querySelector('.previewListItemContent');
-            this.expandItem(itemContainer, true, itemListElementTemplate);
-
-            // scroll to the selected item
-            itemContainer.parentElement.scrollIntoView({ block: "start" });
+            this.selectItem(item.Id, itemListElementTemplate);
         });
+        this.templates.set(renderedElement, itemListElementTemplate);
 
         const itemNode: Element = document.getElementById(`item-${item.Id}`).querySelector('.previewListItemContent');
         if (this.programDataStore.pluginSettings.ExpandAllItems) {

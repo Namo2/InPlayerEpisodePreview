@@ -144,7 +144,8 @@ export const videoState = (page: Page): Promise<{ src?: string, time: number, pa
 })
 
 export class Jellyfin {
-    private items?: Item[]
+    /** Promise, not the list: parallel lookups (Promise.all over itemId) share one request. */
+    private items?: Promise<Item[]>
 
     constructor(readonly baseURL: string, readonly provision: Provision) {}
 
@@ -159,8 +160,8 @@ export class Jellyfin {
     }
 
     private async allItems(): Promise<Item[]> {
-        this.items ??= (await this.api<{ Items: Item[] }>('GET',
-            `/Items?userId=${this.provision.userId}&recursive=true&includeItemTypes=Movie,Episode,Video&fields=Path&limit=1000`)).Items
+        this.items ??= this.api<{ Items: Item[] }>('GET',
+            `/Items?userId=${this.provision.userId}&recursive=true&includeItemTypes=Movie,Episode,Video&fields=Path&limit=1000`).then(r => r.Items)
         return this.items
     }
 

@@ -117,6 +117,7 @@ library "Shows" tvshows /media/shows Series Season Episode
 library "Movies" movies /media/movies Movie
 library "Home Videos" homevideos /media/homevideos Video
 library "Folder Videos" homevideos /media/folders Video
+library "Bulk Videos" homevideos /media/bulk Video
 
 # POST /Library/Refresh only queues the scan task. Done = idle again with a new end time.
 scan_task() { api GET /ScheduledTasks | jq -c '.[] | select(.Key == "RefreshLibrary") | {State, End: .LastExecutionResult.EndTimeUtc, Status: .LastExecutionResult.Status}'; }

@@ -125,6 +125,7 @@ JF_HOST=<server> npx playwright test --project=12
 | `No API key "e2e"`, `No BoxSet …`, `No Playlist …`, `No user …` | Provisioning was incomplete, or the snapshot is older than that part. Run `provision.sh` again, it skips finished parts |
 | `provision.sh sets up one intro` | Snapshot is older than the Local Intros setup. Run `provision.sh <server>` again |
 | `no item at /media/folders/…`, no group "Folder Test Playlist" | Media or snapshot is older than the folder library. Run `gen-media.sh`, then `provision.sh <server>` |
+| `no item at /media/bulk/…` | Media or snapshot is older than the library "Bulk Videos". Run `gen-media.sh`, then `provision.sh <server>` |
 | `Plugin not active` | Run `e2e/deploy.sh <server>` |
 | `no snapshots/<server>-config.tgz` | Run `provision.sh <server>` |
 | `jf-<server> not answering` | See `docker logs jf-<server>`. A first start can take minutes on a slow machine |

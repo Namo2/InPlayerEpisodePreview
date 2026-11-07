@@ -141,6 +141,10 @@ place clip60 "folders/Stacked/Concert-part2.webm"
 place clip60 "folders/Stacked/Encore.webm"
 for n in $(seq 1 12); do place clip60 "folders/Long Trip/Stop $(printf %02d "$n").webm"; done
 
+# Library "Bulk Videos" (provision.sh): more entries than jellyfin-web loads for one PlayNow (300 by id).
+# Names don't start with the folder name, so no file counts as a version of another.
+for n in $(seq 1 320); do place clip60 "bulk/Entry $(printf %03d "$n").webm"; done
+
 # Source folder for the Local Intros plugin.
 place clip10 "intros/intro1.webm"
 

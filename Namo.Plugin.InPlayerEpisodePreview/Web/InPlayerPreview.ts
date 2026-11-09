@@ -355,6 +355,7 @@ function viewShowEventHandler(): void {
 
         let previewButton: PreviewButtonTemplate | null = null
         let previewButtonLoading: boolean = false
+        let latestPreloadItemId: string | null = null
 
         // Only actually inserted into the OSD once the item's type is confirmed enabled - see preloadPreviewData.
         function insertPreviewButton(): void {
@@ -381,6 +382,11 @@ function viewShowEventHandler(): void {
             videoElement?.addEventListener('timeupdate', onVideoTimeUpdate)
             videoElement?.addEventListener('ratechange', onVideoRateChange)
             videoElement?.addEventListener('emptied', onVideoEmptied)
+        }
+
+        function removePreviewButton(): void {
+            previewButton?.getElement()?.remove()
+            previewButton = null
         }
 
         const fetchPreviewItemType = async (itemId: string): Promise<ItemType> => {
@@ -436,6 +442,7 @@ function viewShowEventHandler(): void {
         
         function preloadPreviewData(itemId: string | null): void {
             if (!itemId) return
+            latestPreloadItemId = itemId
             if (!programDataStore.isGroupsCacheExpired && programDataStore.groups.some(g => g.items.some(item => item.Id === itemId))) {
                 // Already fetched (and therefore already known-allowed) earlier this session - just show the button.
                 insertPreviewButton()
@@ -446,8 +453,11 @@ function viewShowEventHandler(): void {
             pendingPreloadItemId = itemId
             pendingPreload = (async (): Promise<void> => {
                 const previewType = await fetchPreviewItemType(itemId)
+                // Newer item started during the fetch
+                if (latestPreloadItemId !== itemId) return
                 if (!programDataStore.isTypeAllowedForPreview(previewType)) {
-                    logger.debug(`Preview not enabled for item type '${previewType}', skipping button for item ${itemId}`)
+                    logger.debug(`Preview not enabled for item type '${previewType}', no button for item ${itemId}`)
+                    removePreviewButton()
                     return
                 }
 
@@ -478,17 +488,11 @@ function viewShowEventHandler(): void {
             })
         }
         
-        // Playing item can change without new viewshow, e.g. pre-roll intro → episode.
+        // Playing item can change without new viewshow, e.g. pre-roll intro → episode, or next entry of another type.
         function schedulePreload(): void {
             let checkedItemId: string | null = null
 
             const checkPlayingItem = (): void => {
-                if (previewButton) {
-                    preloadObserver?.disconnect()
-                    preloadObserver = null
-                    return
-                }
-
                 const itemId = getLatestUserRatingItemId()
                 if (!itemId || itemId === checkedItemId) return
                 checkedItemId = itemId

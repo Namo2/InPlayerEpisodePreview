@@ -29,7 +29,6 @@ test('item type not enabled: no OSD button, enabled types still get it', async (
 
 // A recorded collection makes the movie a BoxSet, which is enabled.
 test('queue from an enabled to a disabled type: the button goes away on the next entry', async ({ page, jf, pluginConfig }) => {
-    test.fail(true, 'Known bug: the plugin stops watching the playing item once the button exists (preloadObserver, InPlayerPreview.ts). The button stays.')
     await pluginConfig.set({ EnabledItemTypes: [series, video, boxSet] })
     await page.goto('/web/')
     await jf.clearSourceCollection(page, jf.provision.userId)

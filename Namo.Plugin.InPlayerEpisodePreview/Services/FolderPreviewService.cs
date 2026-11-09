@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using Jellyfin.Data.Enums;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Playlists;
 using MediaBrowser.Model.Entities;
 using Namo.Plugin.InPlayerEpisodePreview.Api.DTOs;
 using Namo.Plugin.InPlayerEpisodePreview.Configuration;
@@ -29,6 +31,25 @@ public class FolderPreviewService
         _libraryManager = libraryManager;
         _userDataManager = userDataManager;
         _userDataManager.UserDataSaved += OnUserDataSaved;
+        _libraryManager.ItemAdded += OnCollectionChanged;
+        _libraryManager.ItemUpdated += OnCollectionChanged;
+        _libraryManager.ItemRemoved += OnCollectionChanged;
+    }
+
+    /// <summary>
+    /// Drops the cached collection lists and the changed collection's children, so that new, edited and deleted BoxSets/Playlists show up
+    /// </summary>
+    private void OnCollectionChanged(object? sender, ItemChangeEventArgs e)
+    {
+        if (e.Item is not (BoxSet or Playlist))
+            return;
+        
+        _collectionsCache.Clear();
+        foreach (var key in _folderChildrenCache.Keys)
+        {
+            if (key.FolderId == e.Item.Id)
+                _folderChildrenCache.TryRemove(key, out _);
+        }
     }
 
     /// <summary>

@@ -115,7 +115,7 @@ test('played toggle in the own group, then switch to a containing collection: it
     await expect(titleCount(page)).toHaveText(`${playedBefore + 1}/3 watched`)
 })
 
-// The server caches a playlist's children for 5 min. A saved user data of a member drops that cache, e.g. the stop on reload.
+// The server caches a playlist's children for 5 min. Adding an item drops that cache (ItemUpdated).
 test('item added to a playlist: listed after a reload', async ({ page, jf }) => {
     const [one, two] = await Promise.all((['One', 'Two'] as const).map(name => jf.itemId(sharedMovie(name))))
     const { Id: playlistId } = await jf.api<{ Id: string }>('POST', '/Playlists', {
@@ -143,10 +143,9 @@ test('item added to a playlist: listed after a reload', async ({ page, jf }) => 
     }
 })
 
-// Shared Movie Three is in no collection or playlist.
+// Shared Movie Two is in no provisioned collection or playlist. Three is in "Folder Test Playlist".
 test('new playlist with the playing movie: in the group list after a reload', async ({ page, jf }) => {
-    test.fail(true, "Known bug: the server caches the user's collections and playlists for 5 min (GetCachedCollections). A reload still misses the new one.")
-    const movie = await jf.itemId(sharedMovie('Three'))
+    const movie = await jf.itemId(sharedMovie('Two'))
     await page.goto('/web/')
     await jf.play(page, movie)
     await openPreview(page)
@@ -240,7 +239,7 @@ test('started from a collection: the playlist is listed too', async ({ page, jf 
     expect(await groupNames(page)).toEqual(['Plugin Test Collection', 'Plugin Test Playlist'])
 })
 
-// No test puts Version Movie in a playlist. A deleted test playlist stays in the server's 5-min collection cache.
+// Version Movie is in no provisioned collection or playlist.
 test('movie in no collection or playlist: only its own group', async ({ page, jf }) => {
     const movie = await jf.itemId(versionMovie)
     await page.goto('/web/')

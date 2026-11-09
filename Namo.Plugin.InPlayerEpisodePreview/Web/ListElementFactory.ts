@@ -248,7 +248,10 @@ export class ListElementFactory {
 
     public async ensureGroupWatchedCount(group: Group): Promise<Group> {
         if (group.playedItemCount !== UNKNOWN_WATCHED_COUNT) return group
+        return this.refreshGroupWatchedCount(group)
+    }
 
+    public async refreshGroupWatchedCount(group: Group): Promise<Group> {
         const { playedItemCount, totalItemCount, playedRuntimeTicks, totalRuntimeTicks } = await this.fetchGroupWatchedCount(group.groupId)
         this.programDataStore.setGroupWatchedCount(group.groupId, playedItemCount, totalItemCount, playedRuntimeTicks, totalRuntimeTicks)
         return { ...group, playedItemCount, totalItemCount, playedRuntimeTicks, totalRuntimeTicks }
@@ -274,11 +277,13 @@ export class ListElementFactory {
                 this.programDataStore.activeGroupId = groups[i].groupId
                 titleContainer.setText(groups[i].groupName)
                 if (this.programDataStore.pluginSettings.ShowWatchedCount) {
-                    titleContainer.setWatchedCount(groups[i])
-                    if (groups[i].playedItemCount === UNKNOWN_WATCHED_COUNT) {
-                        this.ensureGroupWatchedCount(groups[i])
-                            .then(updated => titleContainer.setWatchedCount(updated))
-                            .catch((ex: unknown) => this.logger.error(`Couldn't load watched count for group ${groups[i].groupId}`, ex))
+                    const group = this.programDataStore.groups.find(g => g.groupId === groups[i].groupId) ?? groups[i]
+                    titleContainer.setWatchedCount(group)
+                    const holdsPlayingItem = group.items.some(item => item.Id === this.programDataStore.activeMediaSourceId)
+                    if (group.playedItemCount === UNKNOWN_WATCHED_COUNT || !holdsPlayingItem) {
+                        this.refreshGroupWatchedCount(group)
+                            .then(updated => updateWatchedCountDom(this.programDataStore, updated))
+                            .catch((ex: unknown) => this.logger.error(`Couldn't load watched count for group ${group.groupId}`, ex))
                     }
                 }
                 titleContainer.setVisible(true)

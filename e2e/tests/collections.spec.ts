@@ -93,7 +93,6 @@ test('same item twice in a playlist: each copy expands and starts on its own', a
 })
 
 test('played toggle in the own group, then switch to a containing collection: it counts the toggle', async ({ page, jf, pluginConfig }) => {
-    test.fail(true, 'Known bug: containing collection groups keep the count from their search (collectionsByUserAndItem). The played toggle updates only loaded groups.')
     await pluginConfig.set({ WatchCountDisplayMode: 0, ShowWatchedCount: true })
     const [a, b, c] = await Promise.all((['A', 'B', 'C'] as const).map(letter => jf.itemId(collectionMovie(letter))))
     await jf.setPlayed(c, false)

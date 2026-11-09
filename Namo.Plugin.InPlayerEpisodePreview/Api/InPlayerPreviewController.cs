@@ -305,8 +305,9 @@ public class InPlayerPreviewController : ControllerBase
             _logger.LogInformation("GetItemPreviewType: item {0} not found", itemId);
             return NotFound();
         }
-
-        if (item.IsPreRollIntro())
+        
+        var typeItem = GetPartOwner(item) ?? item;
+        if (typeItem.IsPreRollIntro())
             return Ok(IntroPreviewType);
 
         // If this item was navigated into from a Playlist/BoxSet details page,
@@ -319,14 +320,20 @@ public class InPlayerPreviewController : ControllerBase
             SourceCollectionByDevice.TryRemove($"{userId}:{deviceId}", out _);
         }
 
-        if (item is Episode)
+        if (typeItem is Episode)
             return Ok(BaseItemKind.Episode);
 
-        if (item.GetBaseItemKind() == BaseItemKind.Video && item.GetParent() is Folder)
+        if (typeItem.GetBaseItemKind() == BaseItemKind.Video && typeItem.GetParent() is Folder)
             return Ok(BaseItemKind.Folder);
 
-        return Ok(item.GetBaseItemKind());
+        return Ok(typeItem.GetBaseItemKind());
     }
+
+    /// <summary>
+    /// Returns the stacked video that <paramref name="item"/> is an additional part of, or null
+    /// </summary>
+    private static Video? GetPartOwner(BaseItem item)
+        => item is Video && item.GetOwner() is Video owner && owner.GetAdditionalPartIds().Contains(item.Id) ? owner : null;
 
     /// <summary>
     /// Returns preview data for the given item

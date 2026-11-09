@@ -409,12 +409,12 @@ test.describe('as a restricted user in the browser', () => {
         await jf.seek(page, 20)
         await openPreview(page)
 
-        const select = page.locator(`#versionRow-${movie} select`)
+        const select = page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)
         await expect(select).toBeEnabled()
         await expect(select.locator('option')).toHaveText(['1080p', '4K'])
         const fourK = (await select.locator('option', { hasText: '4K' }).getAttribute('value'))!
         await select.selectOption(fourK)
-        await page.locator(`#versionRow-${movie} .previewVersionPlayButton`).click()
+        await page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow .previewVersionPlayButton`).click()
 
         await expect.poll(async () => (await jf.session(page)).PlayState?.MediaSourceId, { message: 'playing version' }).toBe(fourK)
         await expect.poll(async () => (await videoState(page)).time, { message: 'position after switch' }).toBeGreaterThanOrEqual(19)

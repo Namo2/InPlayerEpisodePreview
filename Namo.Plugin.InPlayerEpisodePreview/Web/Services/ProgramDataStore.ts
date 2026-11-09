@@ -21,6 +21,8 @@ export class ProgramDataStore {
     private _groupsUserId: string | null = null
     
     public finishedOnServerItemId: string | null = null
+    // Position of the playing entry in its group. An item can be listed twice.
+    private _playingEntry: { groupId: string, position: number } | null = null
 
     constructor() {
         this._programData = {
@@ -149,21 +151,60 @@ export class ProgramDataStore {
     }
 
     // An item can be listed in several groups. A group without a loaded count gets the current one from the server.
+    // Server counts every copy of an item in a group.
     public adjustGroupWatchStats(itemId: string, deltaPlayedCount: number, deltaPlayedRuntimeTicks: number): Group[] {
         const updatedGroups: Group[] = []
         this.groups = this.groups.map(group => {
-            if (group.playedItemCount === UNKNOWN_WATCHED_COUNT || !group.items.some(item => item.Id === itemId))
+            const copies = group.items.filter(item => item.Id === itemId).length
+            if (group.playedItemCount === UNKNOWN_WATCHED_COUNT || !copies)
                 return group
 
             const updatedGroup: Group = {
                 ...group,
-                playedItemCount: group.playedItemCount + deltaPlayedCount,
-                playedRuntimeTicks: group.playedRuntimeTicks === UNKNOWN_WATCHED_COUNT ? UNKNOWN_WATCHED_COUNT : group.playedRuntimeTicks + deltaPlayedRuntimeTicks
+                playedItemCount: group.playedItemCount + deltaPlayedCount * copies,
+                playedRuntimeTicks: group.playedRuntimeTicks === UNKNOWN_WATCHED_COUNT ? UNKNOWN_WATCHED_COUNT : group.playedRuntimeTicks + deltaPlayedRuntimeTicks * copies
             }
             updatedGroups.push(updatedGroup)
             return updatedGroup
         })
         return updatedGroups
+    }
+
+    // Item at an absolute position of a group, if that page is loaded
+    private itemIdAt(groupId: string, position: number): string | undefined {
+        const group = this.groups.find(g => g.groupId === groupId)
+        if (group?.loadedStartIndex === undefined) return undefined
+        return group.items[position - group.loadedStartIndex]?.Id
+    }
+
+    private firstPositionOf(groupId: string, itemId: string): number | undefined {
+        const group = this.groups.find(g => g.groupId === groupId)
+        const index = group?.items.findIndex(item => item.Id === itemId) ?? -1
+        return index >= 0 ? (group.loadedStartIndex ?? 0) + index : undefined
+    }
+
+    public setPlayingEntry(groupId: string, position: number): void {
+        this._playingEntry = { groupId, position }
+    }
+
+    // Next or previous entry plays the new item. Otherwise the position is unknown.
+    public followPlayingItem(itemId: string): void {
+        const entry = this._playingEntry
+        if (!entry || this.itemIdAt(entry.groupId, entry.position) === itemId) return
+
+        const neighbour = [entry.position + 1, entry.position - 1].find(position => this.itemIdAt(entry.groupId, position) === itemId)
+        this._playingEntry = neighbour === undefined ? null : { groupId: entry.groupId, position: neighbour }
+    }
+
+    // Only one copy of the playing item counts as playing. Unknown position: its first copy in the group.
+    public isPlayingEntry(groupId: string, position: number, itemId: string): boolean {
+        if (itemId !== this.activeMediaSourceId) return false
+
+        const entry = this._playingEntry
+        if (entry?.groupId === groupId && this.itemIdAt(groupId, entry.position) === itemId)
+            return entry.position === position
+
+        return (this.firstPositionOf(groupId, itemId) ?? position) === position
     }
 
     public updateItem(itemToUpdate: PreviewItem): void {

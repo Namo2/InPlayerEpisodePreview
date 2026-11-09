@@ -252,9 +252,9 @@ test.describe('Versions fails', () => {
         await expect(popupTitle(page)).toHaveText('Play Queue')
 
         const versionsFailed = failed(page, `/Items/${movie}/Versions`)
-        await page.locator(`#item-${movie} .previewItemContainer`).click()
+        await page.locator(`.previewItemEntry[data-id="${movie}"] .previewItemContainer`).click()
         await versionsFailed
-        await expect(page.locator(`#versionRow-${movie}`)).toHaveCount(0)
+        await expect(page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow`)).toHaveCount(0)
 
         await playButton(page, movie).click()
         await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(movie)
@@ -318,7 +318,7 @@ test('late next page after going back to the group list: dropped', async ({ page
 
     release()
     await letLateAnswerArrive(page)
-    await expect(page.locator('#popupContentContainer [id^="item-"]')).toHaveCount(0)
+    await expect(page.locator('#popupContentContainer .previewItemEntry')).toHaveCount(0)
     await expect(groupIds(page)).toHaveCount(1)
 })
 

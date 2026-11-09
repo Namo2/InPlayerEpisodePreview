@@ -21,7 +21,7 @@ test('played toggle on an entry marks it played and counts it', async ({ page, j
     await openPreview(page)
     const before = await playedCount(titleCount(page), seasonSize)
 
-    await page.locator(`#playStateButton-${other}`).click()
+    await page.locator(`.previewItemEntry[data-id="${other}"] .previewPlayStateButton`).click()
     await expect.poll(async () => (await jf.userData(other)).Played, { message: 'played on the server' }).toBe(true)
     // Toggled locally and confirmed by UserDataChanged: counted once.
     await expect(titleCount(page)).toHaveText(watchedCount(before + 1))
@@ -38,8 +38,8 @@ test('played and favorite from another client show up live (UserDataChanged)', a
 
     await expect(titleCount(page)).toHaveText(watchedCount(before + 1))
     // jellyfin-web's own buttons, they update themselves.
-    await expect(page.locator(`#playStateButton-${other}`)).toHaveAttribute('data-played', 'true')
-    await expect(page.locator(`#favoriteButton-${other}`)).toHaveAttribute('data-isfavorite', 'true')
+    await expect(page.locator(`.previewItemEntry[data-id="${other}"] .previewPlayStateButton`)).toHaveAttribute('data-played', 'true')
+    await expect(page.locator(`.previewItemEntry[data-id="${other}"] .previewFavoriteButton`)).toHaveAttribute('data-isfavorite', 'true')
 })
 
 test('watched count includes changes made after the season was listed', async ({ page, jf }) => {
@@ -69,11 +69,11 @@ test('entry listed in two loaded groups: played toggle counts in the group on sc
         await expect(popupTitle(page)).toHaveText(group)
     }
     await pick('Specials')
-    await expect(page.locator(`#playStateButton-${special}`)).toBeAttached()
+    await expect(page.locator(`.previewItemEntry[data-id="${special}"] .previewPlayStateButton`)).toBeAttached()
     await pick('Season 1')
     const before = await playedCount(titleCount(page), seasonSize)
 
-    await page.locator(`#playStateButton-${special}`).click()
+    await page.locator(`.previewItemEntry[data-id="${special}"] .previewPlayStateButton`).click()
     await expect.poll(async () => (await jf.userData(special)).Played, { message: 'played on the server' }).toBe(true)
     await expect(titleCount(page)).toHaveText(watchedCount(before + 1))
 })
@@ -83,7 +83,7 @@ test('favorite toggle: on and off on the server, the button follows', async ({ p
     await jf.api('DELETE', `/UserFavoriteItems/${other}?userId=${jf.provision.userId}`)
     await jf.play(page, await jf.itemId(testShowEpisode(1, 4)))
     await openPreview(page)
-    const button = page.locator(`#favoriteButton-${other}`)
+    const button = page.locator(`.previewItemEntry[data-id="${other}"] .previewFavoriteButton`)
     await expect(button).not.toHaveAttribute('data-isfavorite', 'true')
 
     await button.click()
@@ -102,7 +102,7 @@ test('played toggle on a played entry: unplayed on the server, count goes down',
     await openPreview(page)
     const before = await playedCount(titleCount(page), seasonSize)
 
-    await page.locator(`#playStateButton-${other}`).click()
+    await page.locator(`.previewItemEntry[data-id="${other}"] .previewPlayStateButton`).click()
     await expect.poll(async () => (await jf.userData(other)).Played, { message: 'unplayed on the server' }).toBe(false)
     await expect(titleCount(page)).toHaveText(watchedCount(before - 1))
 })
@@ -124,7 +124,7 @@ async function changeBetweenListings(page: Page, jf: Jellyfin, start: () => Prom
     await jf.setPlayed(resumed, false)
     await start()
     await openPreview(page)
-    await expect(page.locator(`#playStateButton-${played}`)).not.toHaveAttribute('data-played', 'true')
+    await expect(page.locator(`.previewItemEntry[data-id="${played}"] .previewPlayStateButton`)).not.toHaveAttribute('data-played', 'true')
     await expect(progressBar(page, resumed)).toHaveCount(0)
 
     await jf.setPlayed(played, true)
@@ -132,7 +132,7 @@ async function changeBetweenListings(page: Page, jf: Jellyfin, start: () => Prom
     await reloadWebClient(page)
     await start()
     await openPreview(page)
-    await expect(page.locator(`#playStateButton-${played}`)).toHaveAttribute('data-played', 'true')
+    await expect(page.locator(`.previewItemEntry[data-id="${played}"] .previewPlayStateButton`)).toHaveAttribute('data-played', 'true')
     await expect(progressBar(page, resumed)).toHaveAttribute('style', /width:\s*33\./)
 }
 

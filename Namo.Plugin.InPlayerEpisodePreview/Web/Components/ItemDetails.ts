@@ -25,23 +25,23 @@ export function formatEndTime(runtimeTicks: number, playbackPositionTicks: numbe
     return `Ends at ${hours}:${minutes}`;
 }
 
-export function updateEndTimeDisplay(item: PreviewItem): void {
-    const element = document.querySelector(`.endsAt[data-item-id="${item.Id}"]`)
+export function updateEndTimeDisplay(entry: Element, item: PreviewItem): void {
+    const element = entry.querySelector('.endsAt')
     if (!element || !item.RunTimeTicks) return
 
     element.textContent = formatEndTime(item.RunTimeTicks, item.UserData.PlaybackPositionTicks)
 }
 
 export class ItemDetailsTemplate extends BaseTemplate {
-    constructor(container: HTMLElement, positionAfterIndex: number, private item: PreviewItem) {
+    constructor(container: HTMLElement, positionAfterIndex: number, private item: PreviewItem, entryKey: string) {
         super(container, positionAfterIndex);
-        this.setElementId(`item-${item.Id}`);
+        this.setElementId(`itemDetails-${entryKey}`);
     }
 
     getTemplate(): string {
         // language=HTML
         return `
-            <div id="${this.getElementId()}-details" class="itemMiscInfo itemMiscInfo-primary previewItemDetails">
+            <div id="${this.getElementId()}" class="itemMiscInfo itemMiscInfo-primary previewItemDetails">
                 ${this.item.PremiereDate ? `<div class="mediaInfoItem">
                     ${(new Date(this.item.PremiereDate)).toLocaleDateString(this.getLocale())}
                 </div>` : ''}

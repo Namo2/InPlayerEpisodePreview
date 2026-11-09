@@ -9,8 +9,9 @@ namespace Namo.Plugin.InPlayerEpisodePreview.Services;
 
 /// <summary>
 /// One play queue entry. Owner is set for an additional part of the preceding video.
+/// PlaylistItemId is the client's id of this entry, it tells copies of an item apart.
 /// </summary>
-public record PlayQueueEntry(BaseItem Item, BaseItem? Owner);
+public record PlayQueueEntry(BaseItem Item, BaseItem? Owner, string? PlaylistItemId = null);
 
 /// <summary>
 /// Play queue of a session at the time it was listed.
@@ -49,14 +50,14 @@ public class PlayQueueService(ILibraryManager libraryManager)
             // jellyfin-web queues additional parts right after their video
             if (partOwner is not null && item.OwnerId == partOwner.Id)
             {
-                entries.Add(new PlayQueueEntry(item, partOwner));
+                entries.Add(new PlayQueueEntry(item, partOwner, queueItem.PlaylistItemId));
                 continue;
             }
             
             if (item.IsPreRollIntro() || !item.IsVisibleStandalone(user))
                 continue;
 
-            entries.Add(new PlayQueueEntry(item, null));
+            entries.Add(new PlayQueueEntry(item, null, queueItem.PlaylistItemId));
             partOwner = item;
         }
 

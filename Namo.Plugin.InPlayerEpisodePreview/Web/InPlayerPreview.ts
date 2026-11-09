@@ -5,7 +5,7 @@ import {DialogContainerTemplate} from "./Components/DialogContainerTemplate";
 import {PlaybackHandler} from "./Services/PlaybackHandler";
 import {ListElementFactory} from "./ListElementFactory";
 import {PopupTitleTemplate} from "./Components/PopupTitleTemplate";
-import {adjustWatchedCount, DataFetcher, cycleWatchedCountMode, onPlayingItemLeft, updateBlurDom, updateItemProgressDom} from "./Services/DataFetcher";
+import {adjustWatchedCount, DataFetcher, cycleWatchedCountMode, onPlayingItemLeft, updateEntryBlurDom, updateEntryProgressDom} from "./Services/DataFetcher";
 import {ItemType} from "./Models/ItemType";
 import {PluginSettings} from "./Models/PluginSettings";
 import {ServerSettings} from "./Models/ServerSettings";
@@ -14,7 +14,7 @@ import {Group, UNKNOWN_WATCHED_COUNT} from "./Models/PreviewData/Group";
 import {GroupItemsResult} from "./Models/PreviewData/GroupItemsResult";
 import {PreviewItem} from "./Models/PreviewData/PreviewItem";
 import {activateSpinner, spinnerHtml} from "./Components/Spinner";
-import {setItemOverlayActive} from "./Components/ListElementTemplate";
+import {getAllEntries, getItemEntries} from "./Components/ListEntries";
 import {updateEndTimeDisplay} from "./Components/ItemDetails";
 import {carryPositionOver, getSelectedVersionRunTimeTicks, isPreviewingOtherVersion} from "./Components/VersionSelectTemplate";
 
@@ -153,10 +153,9 @@ function setPlayingItem(itemId: string): void {
     if (itemId === previousItemId) return
 
     programDataStore.activeMediaSourceId = itemId
-    setItemOverlayActive(previousItemId, false)
-    setItemOverlayActive(itemId, true)
+    programDataStore.followPlayingItem(itemId)
     onPlayingItemLeft(programDataStore, previousItemId)
-    listElementFactory.onPlayingItemChanged(previousItemId, itemId)
+    listElementFactory.onPlayingItemChanged()
 }
 
 let lastTrackedPositionSecond: number = -1
@@ -195,28 +194,30 @@ function onVideoTimeUpdate(this: HTMLVideoElement): void {
     }
     programDataStore.updateItem(updatedItem)
 
-    if (isPreviewingOtherVersion(itemId)) {
-        const previewedItem = carryPositionOver({ ...updatedItem, RunTimeTicks: getSelectedVersionRunTimeTicks(itemId) ?? updatedItem.RunTimeTicks }, positionTicks)
-        updateItemProgressDom(programDataStore, itemId, previewedItem.UserData.PlayedPercentage)
-        updateEndTimeDisplay(previewedItem)
-    } else {
-        updateItemProgressDom(programDataStore, itemId, playedPercentage)
-        updateEndTimeDisplay(updatedItem)
-        
-        if (played !== item.UserData.Played) 
-            updateBlurDom(programDataStore, itemId, played)
+    for (const entry of getItemEntries(itemId)) {
+        if (isPreviewingOtherVersion(entry)) {
+            const previewedItem = carryPositionOver({ ...updatedItem, RunTimeTicks: getSelectedVersionRunTimeTicks(entry) ?? updatedItem.RunTimeTicks }, positionTicks)
+            updateEntryProgressDom(programDataStore, entry, previewedItem.UserData.PlayedPercentage)
+            updateEndTimeDisplay(entry, previewedItem)
+            continue
+        }
+
+        updateEntryProgressDom(programDataStore, entry, playedPercentage)
+        updateEndTimeDisplay(entry, updatedItem)
+        if (played !== item.UserData.Played)
+            updateEntryBlurDom(programDataStore, entry, played)
     }
     adjustWatchedCount(programDataStore, item, item.UserData.Played, played, item.UserData.PlaybackPositionTicks, positionTicks)
 }
 
 function onVideoRateChange(): void {
-    document.querySelectorAll<HTMLElement>('.endsAt[data-item-id]').forEach(element => {
-        const item = programDataStore.getItemById(element.dataset.itemId)
-        if (!item) return
-        updateEndTimeDisplay(isPreviewingOtherVersion(item.Id)
-            ? carryPositionOver({ ...item, RunTimeTicks: getSelectedVersionRunTimeTicks(item.Id) ?? item.RunTimeTicks }, item.UserData.PlaybackPositionTicks)
+    for (const entry of getAllEntries()) {
+        const item = programDataStore.getItemById(entry.dataset.id)
+        if (!item) continue
+        updateEndTimeDisplay(entry, isPreviewingOtherVersion(entry)
+            ? carryPositionOver({ ...item, RunTimeTicks: getSelectedVersionRunTimeTicks(entry) ?? item.RunTimeTicks }, item.UserData.PlaybackPositionTicks)
             : item)
-    })
+    }
 }
 
 // Tracks which BoxSet/Playlist details page (if any) was visited immediately before navigating into playback
@@ -254,14 +255,8 @@ function captureSourceCollection(currentRoutePath: string): void {
     }
 
     if (currentPath === DETAILS_ROUTE_PATH) {
-        const detailsId = new URLSearchParams(currentQuery ?? '').get('id')
-        pendingSourceCollectionId = null
-        if (!detailsId) return
-
-        ApiClient.getItem(ApiClient.getCurrentUserId(), detailsId).then((item) => {
-            const itemType: ItemType = ItemType[item.Type as unknown as keyof typeof ItemType]
-            pendingSourceCollectionId = collectionLikeItemTypes.has(itemType) ? detailsId : null
-        }).catch((ex: unknown) => logger.error("Couldn't look up the item of a details page", ex))
+        // No type lookup: playback can start before its answer. Server keeps only a Playlist/BoxSet.
+        pendingSourceCollectionId = new URLSearchParams(currentQuery ?? '').get('id')
         return
     }
 
@@ -278,6 +273,27 @@ function captureSourceCollection(currentRoutePath: string): void {
 // Retrieve the current collection/playlist id through a play action on a card the same way as hellyfin does it itself
 // https://github.com/jellyfin/jellyfin-web/blob/release-10.11.z/src/components/shortcuts.js#L216
 const PLAYBACK_TRIGGER_ACTIONS: Set<string> = new Set(['play', 'resume', 'playallfromhere'])
+// Card menu and play menu open an action sheet outside the card. Its entries carry the command in data-id, no data-action.
+const CARD_MENU_ACTIONS: Set<string> = new Set(['menu', 'playmenu'])
+let menuCard: HTMLElement | null = null
+
+function captureSourceFromCard(card: HTMLElement): void {
+    const childOfCollectionId = card.getAttribute('data-collectionid') ?? card.getAttribute('data-playlistid')
+    if (childOfCollectionId) {
+        recordSourceCollection(childOfCollectionId)
+        return
+    }
+
+    const cardItemType: ItemType = ItemType[card.getAttribute('data-type') as unknown as keyof typeof ItemType]
+    const cardId = card.getAttribute('data-id')
+    if (cardId && collectionLikeItemTypes.has(cardItemType)) {
+        recordSourceCollection(cardId)
+        return
+    }
+
+    clearSourceCollection()
+}
+
 function onDocumentClickCapture(event: MouseEvent): void {
     // Cycle group stat display mode
     const watchedCountElement = (event.target as HTMLElement)?.closest?.<HTMLElement>('#previewPopup .previewGroupWatchedCount')
@@ -292,28 +308,28 @@ function onDocumentClickCapture(event: MouseEvent): void {
     // Only capture native events and ignore any from the Preview List
     if ((event.target as HTMLElement)?.closest?.('#previewPopup')) return
 
+    const menuItem = (event.target as HTMLElement)?.closest?.<HTMLElement>('.actionSheetMenuItem[data-id]')
+    if (menuItem) {
+        if (menuCard && PLAYBACK_TRIGGER_ACTIONS.has(menuItem.getAttribute('data-id'))) captureSourceFromCard(menuCard)
+        menuCard = null
+        return
+    }
+
     const actionElement = (event.target as HTMLElement)?.closest?.('[data-action]') as HTMLElement | null
-    if (!actionElement || !PLAYBACK_TRIGGER_ACTIONS.has(actionElement.getAttribute('data-action'))) return
+    const action = actionElement?.getAttribute('data-action')
+    const card = actionElement?.closest('[data-id]') as HTMLElement | null
+    // Any other click closes a menu that is open
+    menuCard = CARD_MENU_ACTIONS.has(action) ? card : null
+    if (!card || !PLAYBACK_TRIGGER_ACTIONS.has(action)) return
 
-    const card = actionElement.closest('[data-id]') as HTMLElement | null
-    if (!card) return
-
-    const childOfCollectionId = card.getAttribute('data-collectionid') ?? card.getAttribute('data-playlistid')
-    if (childOfCollectionId) {
-        recordSourceCollection(childOfCollectionId)
-        return
-    }
-
-    const cardItemType: ItemType = ItemType[card.getAttribute('data-type') as unknown as keyof typeof ItemType]
-    const cardId = card.getAttribute('data-id')
-    if (cardId && collectionLikeItemTypes.has(cardItemType)) {
-        recordSourceCollection(cardId)
-        return
-    }
-    
-    clearSourceCollection()
+    captureSourceFromCard(card)
 }
 document.addEventListener('click', onDocumentClickCapture, true)
+
+// Right-click on a card opens its card menu (emby-itemscontainer)
+document.addEventListener('contextmenu', (event: MouseEvent): void => {
+    menuCard = (event.target as HTMLElement)?.closest?.<HTMLElement>('[data-id]') ?? null
+}, true)
 
 function viewShowEventHandler(): void {
     const currentRoutePath: string = getLocationPath()
@@ -356,6 +372,8 @@ function viewShowEventHandler(): void {
         let previewButton: PreviewButtonTemplate | null = null
         let previewButtonLoading: boolean = false
         let latestPreloadItemId: string | null = null
+        // Item the popup was last opened for
+        let popupItemId: string | null = null
 
         // Only actually inserted into the OSD once the item's type is confirmed enabled - see preloadPreviewData.
         function insertPreviewButton(): void {
@@ -462,12 +480,15 @@ function viewShowEventHandler(): void {
                 }
 
                 insertPreviewButton()
+                // Popup open for another item renders from the stored groups. Its next open loads the new item's groups.
+                if (document.getElementById('previewPopup') && popupItemId !== itemId) return
 
                 const { itemType, containerName, groups, activeGroupId, activeItemIndex } = await loadItemPreviewData(itemId)
                 programDataStore.groups = groups
                 programDataStore.markGroupsFetched()
                 programDataStore.type = ItemType[itemType as keyof typeof ItemType]
                 programDataStore.boxSetName = containerName ?? ''
+                programDataStore.setPlayingEntry(activeGroupId, activeItemIndex)
 
                 const PAGE_SIZE = programDataStore.pluginSettings.EpisodePageSize
                 const pageOfActiveEpisode = Math.floor(activeItemIndex / PAGE_SIZE)
@@ -538,6 +559,7 @@ function viewShowEventHandler(): void {
             const contentDiv: HTMLElement = document.getElementById('popupContentContainer')
 
             const itemId = getLatestUserRatingItemId()
+            popupItemId = itemId
 
             // If there is no response of the OSD's preload of this same item, wait for it instead of firing a duplicate fetch.
             if (pendingPreloadItemId === itemId && pendingPreload) {
@@ -570,6 +592,7 @@ function viewShowEventHandler(): void {
                 programDataStore.type = ItemType[itemType as keyof typeof ItemType]
                 programDataStore.boxSetName = containerName ?? ''
                 activeGroupId = fetchedActiveGroupId
+                programDataStore.setPlayingEntry(activeGroupId, activeItemIndex)
 
                 // Load a 3-page window (page of the active episode, plus one page before and after)
                 const PAGE_SIZE = programDataStore.pluginSettings.EpisodePageSize
@@ -642,7 +665,7 @@ function viewShowEventHandler(): void {
             popupTitle.setSwitchable(canSwitchGroups())
             popupTitle.setVisible(canSwitchGroups())
 
-            await listElementFactory.createLazyItemList(contentDiv, (startIndex) => loadGroupItems(activeGroupId, startIndex), viewToken, initialPage, initialWindowStartIndex)
+            await listElementFactory.createLazyItemList(contentDiv, activeGroupId, (startIndex) => loadGroupItems(activeGroupId, startIndex), viewToken, initialPage, initialWindowStartIndex)
             popupTitle.setText(programDataStore.activeGroup?.groupName ?? '')
             if (programDataStore.activeGroup) popupTitle.setWatchedCount(programDataStore.activeGroup)
             if (programDataStore.pluginSettings.ShowWatchedCount && programDataStore.activeGroup?.playedItemCount === UNKNOWN_WATCHED_COUNT) {

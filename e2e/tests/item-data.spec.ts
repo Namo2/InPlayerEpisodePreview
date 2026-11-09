@@ -15,7 +15,7 @@ async function patchGroupItems(page: Page, patches: Record<string, object>): Pro
     })
 }
 
-const details = (page: Page, itemId: string) => page.locator(`#item-${itemId}-details`)
+const details = (page: Page, itemId: string) => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewItemDetails`)
 
 test('entry without a runtime (mock): no NaN in the details row', async ({ page, jf }) => {
     const entry = await jf.itemId(testShowEpisode(2, 2))
@@ -52,10 +52,10 @@ test('entry without an image (mock): no image request with tag=undefined', async
     await openPreview(page)
 
     // Hidden entries load no background image. Expanded, it does.
-    await page.locator(`#item-${entry} .previewItemContainer`).click()
+    await page.locator(`.previewItemEntry[data-id="${entry}"] .previewItemContainer`).click()
     await expect(thumbnail(page, entry)).toBeVisible()
     await page.waitForTimeout(1000)
     expect(undefinedTags).toEqual([])
     await expect(thumbnail(page, entry)).not.toHaveAttribute('style', /tag=undefined/)
-    await page.locator(`#item-${entry}`).screenshot({ path: testInfo.outputPath('no-image.png') })
+    await page.locator(`.previewItemEntry[data-id="${entry}"]`).screenshot({ path: testInfo.outputPath('no-image.png') })
 })

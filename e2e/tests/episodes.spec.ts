@@ -65,7 +65,7 @@ test('season picked from the group list: the playing entry is in view', async ({
     const playing = await jf.itemId(longShowEpisode(25))
     await jf.play(page, playing)
     await openPreview(page)
-    const entry = page.locator(`#item-${playing}`)
+    const entry = page.locator(`.previewItemEntry[data-id="${playing}"]`)
     await expect(entry).toBeInViewport()
 
     await page.locator('#previewPopup .previewPopupTitle').click()
@@ -81,7 +81,7 @@ test('play button on an entry plays it in the same session', async ({ page, jf }
     await openPreview(page)
 
     // ▶ in the entry's title row. The play overlay on the thumbnail only shows on real hover.
-    await page.locator(`#playButton-${next}`).click()
+    await page.locator(`.previewItemEntry[data-id="${next}"] .previewPlayButton`).click()
 
     await expect.poll(() => jf.nowPlaying(page), { message: 'now playing item' }).toBe(next)
 })
@@ -353,14 +353,14 @@ test('details row (mock): date, runtime, star rating, critic rating fresh and ro
     await jf.play(page, playing)
     await openPreview(page)
 
-    const details = page.locator(`#item-${playing}-details`)
+    const details = page.locator(`.previewItemEntry[data-id="${playing}"] .previewItemDetails`)
     const date = await page.evaluate(() => new Date('2020-01-15T12:00:00Z').toLocaleDateString(navigator.languages[0]))
     await expect(details.locator('.mediaInfoItem').first()).toHaveText(date)
     await expect(details).toContainText('1m')
     await expect(details.locator('.starRatingContainer')).toHaveText('7.4')
     await expect(details.locator('.mediaInfoCriticRating')).toHaveText('75')
     await expect(details.locator('.mediaInfoCriticRating')).toHaveClass(/mediaInfoCriticRatingFresh/)
-    await expect(page.locator(`#item-${rotten}-details .mediaInfoCriticRating`)).toHaveClass(/mediaInfoCriticRatingRotten/)
+    await expect(page.locator(`.previewItemEntry[data-id="${rotten}"] .previewItemDetails .mediaInfoCriticRating`)).toHaveClass(/mediaInfoCriticRatingRotten/)
 })
 
 /** Image responses of the popup's thumbnails. Hidden entries load none, ExpandAllItems shows all. */
@@ -408,20 +408,20 @@ test('clicks in the list: description keeps the entry open, an open entry stays 
     await patchGroupItems(page, { [playing]: { Description: 'A plot.' } })
     await jf.play(page, playing)
     await openPreview(page)
-    const content = (id: string) => page.locator(`#item-${id} .previewListItemContent`)
+    const content = (id: string) => page.locator(`.previewItemEntry[data-id="${id}"] .previewListItemContent`)
     await expect(content(playing)).toBeVisible()
 
     await description(page, playing).click({ position: { x: 5, y: 5 } })
     await expect(content(playing)).toBeVisible()
-    await page.locator(`#item-${playing} .previewItemContainer`).click()
+    await page.locator(`.previewItemEntry[data-id="${playing}"] .previewItemContainer`).click()
     await expect(content(playing)).toBeVisible()
 
-    await page.locator(`#item-${other} .previewItemContainer`).click()
+    await page.locator(`.previewItemEntry[data-id="${other}"] .previewItemContainer`).click()
     await expect(content(other)).toBeVisible()
     await expect(content(playing)).toBeHidden()
     await expect.poll(async () => {
         const list = (await page.locator('#popupContentContainer').boundingBox())!
-        const entry = (await page.locator(`#item-${other}`).boundingBox())!
+        const entry = (await page.locator(`.previewItemEntry[data-id="${other}"]`).boundingBox())!
         return Math.abs(entry.y - list.y)
     }, { message: 'entry at the top of the list' }).toBeLessThan(3)
 })
@@ -431,7 +431,7 @@ test('"Show more" (mock): only on overflow, toggles, entry stays open, resets af
     await patchGroupItems(page, { [playing]: { Description: 'A long plot. '.repeat(80) }, [other]: { Description: 'Short.' } })
     await jf.play(page, playing)
     await openPreview(page)
-    const more = page.locator(`#item-${playing} .previewItemReadMoreButton`)
+    const more = page.locator(`.previewItemEntry[data-id="${playing}"] .previewItemReadMoreButton`)
     const text = description(page, playing)
 
     await expect(more).toBeVisible()
@@ -439,14 +439,14 @@ test('"Show more" (mock): only on overflow, toggles, entry stays open, resets af
     await more.click()
     await expect(more).toHaveText('Show less')
     await expect(text).toHaveClass(/\bexpanded\b/)
-    await expect(page.locator(`#item-${playing} .previewListItemContent`)).toBeVisible()
+    await expect(page.locator(`.previewItemEntry[data-id="${playing}"] .previewListItemContent`)).toBeVisible()
     await more.click()
     await expect(more).toHaveText('Show more')
     await more.click()
     await expect(more).toHaveText('Show less')
 
-    await page.locator(`#item-${other} .previewItemContainer`).click()
-    await expect(page.locator(`#item-${other} .previewItemReadMoreButton`)).toBeHidden()
+    await page.locator(`.previewItemEntry[data-id="${other}"] .previewItemContainer`).click()
+    await expect(page.locator(`.previewItemEntry[data-id="${other}"] .previewItemReadMoreButton`)).toBeHidden()
 
     await closePopup(page)
     await openPreview(page)
@@ -460,7 +460,7 @@ test('a backdrop click closes the popup, clicks on the title, groups and entries
     await openPreview(page)
     const popup = page.locator('#popupFocusContainer')
 
-    await page.locator(`#item-${other} .previewItemContainer`).click()
+    await page.locator(`.previewItemEntry[data-id="${other}"] .previewItemContainer`).click()
     await expect(popup).toBeVisible()
     await openGroupList(page)
     await expect(popup).toBeVisible()

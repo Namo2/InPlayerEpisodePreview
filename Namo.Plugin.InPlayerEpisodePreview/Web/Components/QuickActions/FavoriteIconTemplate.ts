@@ -2,9 +2,9 @@ import {BaseTemplate} from "../BaseTemplate"
 import {PreviewItem} from "../../Models/PreviewData/PreviewItem"
 
 export class FavoriteIconTemplate extends BaseTemplate {
-    constructor(container: HTMLElement, positionAfterIndex: number, private item: PreviewItem) {
+    constructor(container: HTMLElement, positionAfterIndex: number, private item: PreviewItem, entryKey: string) {
         super(container, positionAfterIndex)
-        this.setElementId('favoriteButton-' + item.Id)
+        this.setElementId(`favoriteButton-${entryKey}`)
     }
 
     getTemplate(): string {
@@ -13,7 +13,7 @@ export class FavoriteIconTemplate extends BaseTemplate {
             <button id="${this.getElementId()}"
                     is="emby-ratingbutton"
                     type="button"
-                    class="itemAction paper-icon-button-light emby-button"
+                    class="itemAction paper-icon-button-light emby-button previewFavoriteButton"
                     data-action="none"
                     data-id="${this.item?.Id ?? ''}"
                     data-serverid="${this.item?.ServerId ?? ''}"

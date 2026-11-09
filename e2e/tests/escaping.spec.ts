@@ -8,7 +8,7 @@ import { expect, test } from '../lib/test'
 const scriptDescription = 'Plot with <i>markup</i> <img src=x onerror=window.__xss=2>'
 const plainName = 'A<B & C &amp; D'
 
-const entryName = (page: Page, itemId: string): Locator => page.locator(`#item-${itemId} .previewItemTitle .actionSheetItemText`)
+const entryName = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewItemTitle .actionSheetItemText`)
 
 test('playlist name with HTML: shows as text in title and group list, runs nothing', async ({ page, jf }, testInfo) => {
     const member = await jf.itemId(sharedMovie('One'))
@@ -77,7 +77,7 @@ test('version name and description with HTML (mock): name as text, description k
     await openPreview(page)
 
     // Versions load when the entry expands, then the entry shows the selected version's data.
-    const select = page.locator(`#versionRow-${movie} select`)
+    const select = page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)
     await expect(select).toBeEnabled()
     await expect(description(page, movie).locator('i')).toHaveText('markup')
     await expectNoScriptRan(page, 'version data')

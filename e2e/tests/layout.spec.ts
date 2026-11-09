@@ -9,7 +9,7 @@ const expanded = '#popupContentContainer .previewListItemContent:not(.hide)'
 const collapsed = '#popupContentContainer .previewListItemContent.hide'
 const sideBySide = '#popupContentContainer .previewListItem-sideBySide'
 const titleInColumn = '#popupContentContainer .previewItemDescriptionColumn .previewItemTitle'
-const anyPlayButton = '#popupContentContainer [id^="playButton-"]'
+const anyPlayButton = '#popupContentContainer .previewPlayButton'
 
 test('ExpandAllItems off (default): only the clicked entry is open, layout setting has no effect', async ({ page, jf, pluginConfig }) => {
     await pluginConfig.set({ ExpandedItemLayout: SideBySide })
@@ -25,7 +25,7 @@ test('ExpandAllItems off (default): only the clicked entry is open, layout setti
     await expect(page.locator(sideBySide)).toHaveCount(0)
     await expect(page.locator(anyPlayButton)).toHaveCount(4)
 
-    await page.locator(`#item-${other}`).click()
+    await page.locator(`.previewItemEntry[data-id="${other}"]`).click()
     await expect(isSelected(page, other)).toBeAttached()
     await expect(isSelected(page, playing)).toHaveCount(0)
     await expect(page.locator(expanded)).toHaveCount(1)
@@ -47,8 +47,8 @@ test('ExpandAllItems, side by side: all open, title beside the image, playing en
     await page.screenshot({ path: testInfo.outputPath('side-by-side.png') })
 
     // Nothing left to toggle. A click must not move the selection or collapse anything.
-    await page.locator(`#item-${other} .previewItemDescription`).click({ position: { x: 1, y: 1 } })
-    await page.locator(`#item-${other} .previewItemContainer`).click()
+    await page.locator(`.previewItemEntry[data-id="${other}"] .previewItemDescription`).click({ position: { x: 1, y: 1 } })
+    await page.locator(`.previewItemEntry[data-id="${other}"] .previewItemContainer`).click()
     await expect(isSelected(page, playing)).toBeAttached()
     await expect(isSelected(page, other)).toHaveCount(0)
     await expect(page.locator(expanded)).toHaveCount(4)
@@ -75,11 +75,11 @@ test('ExpandAllItems: no play button in the title row, the thumbnail overlay sta
     await openPreview(page)
 
     await expect(page.locator(anyPlayButton)).toHaveCount(0)
-    await expect(page.locator(`#cardOverlay-${playing}`)).toBeHidden()
+    await expect(page.locator(`.previewItemEntry[data-id="${playing}"] .previewCardOverlay`)).toBeHidden()
 
     // The overlay lies on top of the thumbnail.
-    await page.locator(`#cardOverlay-${other}`).hover()
-    await page.locator(`#start-item-${other}`).click()
+    await page.locator(`.previewItemEntry[data-id="${other}"] .previewCardOverlay`).hover()
+    await page.locator(`.previewItemEntry[data-id="${other}"] .previewStartButton`).click()
     await expect(page.locator('#previewPopup')).toHaveCount(0)
     await expect.poll(() => jf.nowPlaying(page), { message: 'now playing item' }).toBe(other)
 })
@@ -103,16 +103,16 @@ test('ExpandAllItems, popup kept open: the start overlay follows the playing ent
     await page.goto('/web/')
     await jf.play(page, playing)
     await openPreview(page)
-    await expect(page.locator(`#cardOverlay-${playing}`)).toHaveClass(/\bhide\b/)
-    await expect(page.locator(`#cardOverlay-${other}`)).not.toHaveClass(/\bhide\b/)
+    await expect(page.locator(`.previewItemEntry[data-id="${playing}"] .previewCardOverlay`)).toHaveClass(/\bhide\b/)
+    await expect(page.locator(`.previewItemEntry[data-id="${other}"] .previewCardOverlay`)).not.toHaveClass(/\bhide\b/)
 
-    await page.locator(`#cardOverlay-${other}`).hover()
-    await page.locator(`#start-item-${other}`).click()
+    await page.locator(`.previewItemEntry[data-id="${other}"] .previewCardOverlay`).hover()
+    await page.locator(`.previewItemEntry[data-id="${other}"] .previewStartButton`).click()
     await expect.poll(() => jf.nowPlaying(page), { message: 'now playing item' }).toBe(other)
 
     await expect(page.locator('#popupFocusContainer')).toBeVisible()
-    await expect(page.locator(`#cardOverlay-${other}`)).toHaveClass(/\bhide\b/)
-    await expect(page.locator(`#cardOverlay-${playing}`)).not.toHaveClass(/\bhide\b/)
+    await expect(page.locator(`.previewItemEntry[data-id="${other}"] .previewCardOverlay`)).toHaveClass(/\bhide\b/)
+    await expect(page.locator(`.previewItemEntry[data-id="${playing}"] .previewCardOverlay`)).not.toHaveClass(/\bhide\b/)
 })
 
 test('ExpandAllItems: "Show more" on a long description, the entry stays open (mock)', async ({ page, jf, pluginConfig }) => {
@@ -129,8 +129,8 @@ test('ExpandAllItems: "Show more" on a long description, the entry stays open (m
     await jf.play(page, playing)
     await openPreview(page)
 
-    const more = page.locator(`#item-${entry} .previewItemReadMoreButton`)
-    const text = page.locator(`#item-${entry} .previewItemDescription`)
+    const more = page.locator(`.previewItemEntry[data-id="${entry}"] .previewItemReadMoreButton`)
+    const text = page.locator(`.previewItemEntry[data-id="${entry}"] .previewItemDescription`)
     await expect(more).toHaveText('Show more')
     await expect(more).toBeVisible()
     await more.click()

@@ -156,7 +156,6 @@ test('second part of a movie playing: listed and selected', async ({ page, jf })
 
 // PlayNow loads the items by id, so a duplicate id gets lost. PlayLast appends a second copy.
 test('same item twice in the queue: each copy expands and starts on its own', async ({ page, jf, server }) => {
-    test.fail(true, 'Known bug: both copies get the id item-<id>. Click and ▶ handlers bind to the first copy only. A click on the second copy closes the popup.')
     await page.clock.install()
     await reloadWebClient(page)
     const [a, b] = await Promise.all([collectionMovie('A'), collectionMovie('B')].map(p => jf.itemId(p)))
@@ -180,7 +179,7 @@ test('same item twice in the queue: each copy expands and starts on its own', as
     await expect(secondCopy.locator('.previewListItemContent')).toBeVisible()
     await expect(firstCopy.locator('.previewListItemContent')).toBeHidden()
 
-    await secondCopy.locator(`#playButton-${a}`).click()
+    await secondCopy.locator('.previewPlayButton').click()
     await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(a)
     // Last queue entry: nothing follows. Started at the first copy, B would come next.
     await jf.command(page, 'NextTrack')
@@ -344,12 +343,12 @@ test('version switch in the "Play Queue": the queue goes on', async ({ page, jf 
     await openPreview(page)
     await expect(popupTitle(page)).toHaveText('Play Queue')
 
-    const select = page.locator(`#versionRow-${movie} select`)
+    const select = page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)
     await expect(select).toBeEnabled()
     const playing = await select.inputValue()
     const other = (await select.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).find(v => v !== playing)!
     await select.selectOption(other)
-    await page.locator(`#versionRow-${movie} .previewVersionPlayButton`).click()
+    await page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow .previewVersionPlayButton`).click()
     await expect.poll(async () => (await jf.session(page)).PlayState?.MediaSourceId, { message: 'playing version' }).toBe(other)
     await expect(page.locator('#previewPopup')).toHaveCount(0)
 

@@ -154,7 +154,8 @@ public class InPlayerPreviewController : ControllerBase
     [HttpGet("Items/{id}/Play/{ticks}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> StartMedia([FromRoute] Guid id, [FromRoute] long ticks = 0, [FromQuery] string? mediaSourceId = null, [FromQuery] Guid? groupId = null)
+    public async Task<ActionResult> StartMedia([FromRoute] Guid id, [FromRoute] long ticks = 0, [FromQuery] string? mediaSourceId = null, [FromQuery] Guid? groupId = null,
+        [FromQuery] int? index = null)
     {
         SessionInfo? session = await ResolveCurrentSessionAsync();
         if (session is null)
@@ -177,12 +178,19 @@ public class InPlayerPreviewController : ControllerBase
         {
             // Client queues additional parts itself
             List<Guid> queueIds = [..playQueue.Entries.Where(e => e.Owner is null).Select(e => e.Item.Id)];
-            var itemIndex = queueIds.IndexOf(item.Id);
+            // Item can be queued twice. Index of the started entry picks the copy.
+            var itemIndex = index is { } entryIndex && entryIndex >= 0 && entryIndex < playQueue.Entries.Count
+                            && playQueue.Entries[entryIndex] is { Owner: null } entry && entry.Item.Id == item.Id
+                ? playQueue.Entries.Take(entryIndex).Count(e => e.Owner is null)
+                : queueIds.IndexOf(item.Id);
             if (itemIndex >= 0)
             {
-                var skip = Math.Max(0, Math.Min(itemIndex, queueIds.Count - MaxPlayRequestItems));
-                itemIds = [..queueIds.Skip(skip).Take(MaxPlayRequestItems)];
-                startIndex = itemIndex - skip;
+                var (rangeStart, rangeCount) = GetUniqueRange(queueIds, itemIndex);
+                List<Guid> rangeIds = queueIds.GetRange(rangeStart, rangeCount);
+                var indexInRange = itemIndex - rangeStart;
+                var skip = Math.Max(0, Math.Min(indexInRange, rangeIds.Count - MaxPlayRequestItems));
+                itemIds = [..rangeIds.Skip(skip).Take(MaxPlayRequestItems)];
+                startIndex = indexInRange - skip;
             }
         }
 
@@ -197,6 +205,24 @@ public class InPlayerPreviewController : ControllerBase
             }, CancellationToken.None);
 
         return NoContent();
+    }
+
+    /// <summary>
+    /// Range of <paramref name="ids"/> around <paramref name="index"/> without a repeated id. Following entries come first.
+    /// jellyfin-web loads the ids of a PlayNow by /Items?Ids=, an id listed twice gets lost (sortItemsIfNeeded, all releases).
+    /// </summary>
+    private static (int Start, int Count) GetUniqueRange(List<Guid> ids, int index)
+    {
+        HashSet<Guid> rangeIds = [ids[index]];
+        var end = index + 1;
+        while (end < ids.Count && rangeIds.Add(ids[end]))
+            end++;
+
+        var start = index;
+        while (start > 0 && rangeIds.Add(ids[start - 1]))
+            start--;
+
+        return (start, end - start);
     }
 
     /// <summary>
@@ -373,7 +399,10 @@ public class InPlayerPreviewController : ControllerBase
         List<BaseItem> queueItems = [..snapshot.Entries.Select(e => e.Item)];
         var queueStats = _folderPreviewService.GetWatchStats(queueItems, user);
         var queueGroup = new PreviewGroup(snapshot.GroupId, PlayQueueGroupName, 0, queueStats.PlayedItemCount, queueStats.TotalItemCount, queueStats.PlayedRuntimeTicks, queueStats.TotalRuntimeTicks);
-        var activeQueueIndex = Math.Max(0, queueItems.FindIndex(i => i.Id == item.Id));
+        // Item can be queued twice. Session's PlaylistItemId tells the playing copy.
+        var activeQueueIndex = snapshot.Entries.FindIndex(e => e.PlaylistItemId == session.PlaylistItemId);
+        if (activeQueueIndex < 0)
+            activeQueueIndex = Math.Max(0, queueItems.FindIndex(i => i.Id == item.Id));
         return Ok(new ItemPreviewDataResult(BaseItemKind.Playlist, PlayQueueGroupName, [queueGroup], snapshot.GroupId, activeQueueIndex));
     }
 
@@ -675,10 +704,12 @@ public class InPlayerPreviewController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public ActionResult SetSourceCollection([FromRoute] Guid userId, [FromRoute] string deviceId, [FromRoute] Guid collectionId)
     {
-        if (collectionId == Guid.Empty)
-            SourceCollectionByDevice.TryRemove($"{userId}:{deviceId}", out _);
+        // Frontend sends the id of any details page. Only a Playlist/BoxSet counts, anything else clears.
+        var key = $"{userId}:{deviceId}";
+        if (collectionId != Guid.Empty && _userManager.GetUserById(userId) is { } user && GetVisibleItem(collectionId, user) is Playlist or BoxSet)
+            SourceCollectionByDevice[key] = collectionId;
         else
-            SourceCollectionByDevice[$"{userId}:{deviceId}"] = collectionId;
+            SourceCollectionByDevice.TryRemove(key, out _);
 
         return NoContent();
     }

@@ -2,9 +2,9 @@ import {BaseTemplate} from "../BaseTemplate"
 import {PreviewItem} from "../../Models/PreviewData/PreviewItem"
 
 export class PlayIconTemplate extends BaseTemplate {
-    constructor(container: HTMLElement, positionAfterIndex: number, private item: PreviewItem, private isActive: boolean) {
+    constructor(container: HTMLElement, positionAfterIndex: number, private item: PreviewItem, entryKey: string, private isActive: boolean) {
         super(container, positionAfterIndex)
-        this.setElementId('playButton-' + this.item.Id)
+        this.setElementId(`playButton-${entryKey}`)
     }
 
     getTemplate(): string {
@@ -14,7 +14,7 @@ export class PlayIconTemplate extends BaseTemplate {
                     is="paper-icon-button-light"
                     type="button"
                     data-action="none"
-                    class="itemAction paper-icon-button-light emby-button"
+                    class="itemAction paper-icon-button-light emby-button previewPlayButton"
                     ${this.isActive ? 'disabled' : ''}
                     title="Play">
                 <span class="material-icons play_arrow" aria-hidden="true"></span>

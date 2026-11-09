@@ -94,16 +94,16 @@ test('popup kept open (AutoClosePreview off): ▶ on a collapsed entry selects a
     await jf.play(page, first)
     await openPreview(page)
     await expect(isSelected(page, first)).toBeAttached()
-    await expect(page.locator(`#item-${next} .previewListItemContent`)).toBeHidden()
+    await expect(page.locator(`.previewItemEntry[data-id="${next}"] .previewListItemContent`)).toBeHidden()
 
     await playButton(page, next).click()
     await expect.poll(() => jf.nowPlaying(page), { message: 'now playing item' }).toBe(next)
     await expect(playButton(page, next)).toBeDisabled()
 
     await expect(isSelected(page, next)).toBeAttached()
-    await expect(page.locator(`#item-${next} .previewListItemContent`)).toBeVisible()
+    await expect(page.locator(`.previewItemEntry[data-id="${next}"] .previewListItemContent`)).toBeVisible()
     await expect(isSelected(page, first)).toHaveCount(0)
-    await expect(page.locator(`#item-${first} .previewListItemContent`)).toBeHidden()
+    await expect(page.locator(`.previewItemEntry[data-id="${first}"] .previewListItemContent`)).toBeHidden()
 })
 
 test('popup closed while the next page loads: late page dropped, next popup works', async ({ page, jf }) => {
@@ -158,7 +158,7 @@ test('popup closed while the versions load: late answer dropped, next popup work
     await letLateAnswerArrive(page)
 
     await openPreview(page)
-    await expect(page.locator(`#versionRow-${movie} select`)).toBeEnabled()
+    await expect(page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)).toBeEnabled()
 })
 
 /** Lets the video reach its end on its own. */
@@ -180,7 +180,7 @@ test('natural end: the next entry plays and is selected, the previous one counts
     await openPreview(page)
     await expect(isSelected(page, next)).toBeAttached()
     await expect.poll(async () => (await jf.userData(first)).Played, { message: 'played on the server' }).toBe(true)
-    await expect(page.locator(`#playStateButton-${first}`)).toHaveAttribute('data-played', 'true')
+    await expect(page.locator(`.previewItemEntry[data-id="${first}"] .previewPlayStateButton`)).toHaveAttribute('data-played', 'true')
     await expect(progressBar(page, first)).toHaveCount(0)
 })
 

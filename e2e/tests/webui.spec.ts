@@ -210,25 +210,30 @@ test.describe('source playlist gets cleared', () => {
         expect(await listedIds(page)).toEqual([member])
     })
 
-    test('by starting a member from the card menu on a library page', async ({ page, jf, server }) => {
-        test.fail(true, 'Known bug: neither the library route nor the card menu clears the source. The menu entry has no data-action, the click capture skips it.')
-        const member = await jf.itemId(collectionMovie('C'))
-        const { Items } = await jf.api<{ Items: { Id: string, CollectionType?: string }[] }>('GET', `/UserViews?userId=${jf.provision.userId}`)
-        const movies = Items.find(v => v.CollectionType === 'movies')!
-        // Not through the home page: that clears the source by itself on 10.11 and 12.
-        await page.goto(`/web/#/${server === '1010' ? 'movies.html' : 'movies'}?topParentId=${movies.Id}&collectionType=movies`)
-        const card = page.locator(`.card[data-id="${member}"]:visible`)
-        await expect(card).toBeVisible()
-        await page.waitForLoadState('networkidle')
-        await card.hover()
-        await card.locator('[data-action="menu"]').first().click()
-        await page.locator('.actionSheetContent .actionSheetItemText', { hasText: /^Play$/ }).click()
-        await expectPlaying(page)
+    // The menu's entries sit outside the card and have no data-action. The plugin remembers the card that opened it.
+    for (const opener of ['menu button', 'right-click'] as const) {
+        test(`by starting a member from the card menu on a library page, opened by ${opener}`, async ({ page, jf, server }) => {
+            const member = await jf.itemId(collectionMovie('C'))
+            const { Items } = await jf.api<{ Items: { Id: string, CollectionType?: string }[] }>('GET', `/UserViews?userId=${jf.provision.userId}`)
+            const movies = Items.find(v => v.CollectionType === 'movies')!
+            // Not through the home page: that clears the source by itself on 10.11 and 12.
+            await page.goto(`/web/#/${server === '1010' ? 'movies.html' : 'movies'}?topParentId=${movies.Id}&collectionType=movies`)
+            const card = page.locator(`.card[data-id="${member}"]:visible`)
+            await expect(card).toBeVisible()
+            await page.waitForLoadState('networkidle')
+            await card.hover()
+            if (opener === 'menu button')
+                await card.locator('[data-action="menu"]').first().click()
+            else
+                await card.click({ button: 'right' })
+            await page.locator('.actionSheetContent .actionSheetItemText', { hasText: /^Play$/ }).click()
+            await expectPlaying(page)
 
-        await openPreview(page)
-        await expect(popupTitle(page)).toHaveText('Search Collections/Playlists')
-        expect(await listedIds(page)).toEqual([member])
-    })
+            await openPreview(page)
+            await expect(popupTitle(page)).toHaveText('Search Collections/Playlists')
+            expect(await listedIds(page)).toEqual([member])
+        })
+    }
 
     // 10.10's home route doesn't clear the source (pinned below). The click on the card does, on all servers.
     test('by a play button on a home page card', async ({ page, jf }) => {
@@ -261,9 +266,9 @@ test.describe('source playlist gets cleared', () => {
     })
 })
 
-// The plugin looks up the details page's item to know if it's a playlist. jellyfin-web loads the same item first.
-test('playlist page, play before the plugin knows the item type: the playlist is the group', async ({ page, jf }) => {
-    test.fail(true, "Known bug: the plugin decides on the source when the player opens. Its lookup of the details page's item is still pending then, so it clears the source.")
+// The plugin sends the details page's id without a type lookup, the server checks the type.
+// A lookup of the page's item after jellyfin-web's own stays pending until playback started.
+test('playlist page, play while a lookup of the page item is pending: the playlist is the group', async ({ page, jf }) => {
     let lookups = 0
     let release = (): void => {}
     const released = new Promise<void>(resolve => { release = resolve })
@@ -274,7 +279,6 @@ test('playlist page, play before the plugin knows the item type: the playlist is
 
     await page.goto(`/web/#/details?id=${jf.provision.playlistId}`)
     await expect(page.locator('.btnPlay:visible').first()).toBeVisible()
-    await expect.poll(() => lookups, { message: "plugin's lookup sent" }).toBeGreaterThan(1)
     // A remote PlayNow on the details page counts like Play on that page.
     const member = await jf.itemId(collectionMovie('C'))
     await jf.play(page, member)

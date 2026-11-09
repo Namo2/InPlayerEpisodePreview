@@ -116,7 +116,7 @@ test('played toggle on an entry with a saved position: bar goes, play button sta
     await openPreview(page)
     await expect(progressBar(page, saved)).toHaveAttribute('style', /width:\s*33\./)
 
-    await page.locator(`#playStateButton-${saved}`).click()
+    await page.locator(`.previewItemEntry[data-id="${saved}"] .previewPlayStateButton`).click()
     await expect.poll(async () => (await jf.userData(saved)).Played, { message: 'played on the server' }).toBe(true)
     await expect(progressBar(page, saved)).toHaveCount(0)
 
@@ -164,10 +164,10 @@ test('playing entry marked played, by another client and in the list: bar stays 
     await expect(progressBar(page, playing)).toHaveAttribute('style', atPosition)
 
     await jf.setPlayed(playing, true)
-    await expect(page.locator(`#playStateButton-${playing}`)).toHaveAttribute('data-played', 'true')
+    await expect(page.locator(`.previewItemEntry[data-id="${playing}"] .previewPlayStateButton`)).toHaveAttribute('data-played', 'true')
     await expect(progressBar(page, playing)).toHaveAttribute('style', atPosition)
 
-    await page.locator(`#playStateButton-${playing}`).click()
+    await page.locator(`.previewItemEntry[data-id="${playing}"] .previewPlayStateButton`).click()
     await expect.poll(async () => (await jf.userData(playing)).Played, { message: 'unplayed on the server' }).toBe(false)
     await expect(progressBar(page, playing)).toHaveAttribute('style', atPosition)
 
@@ -312,7 +312,7 @@ test('rewatching a played entry: counted once, also past MaxResumePct', async ({
     await page.goto('/web/')
     await jf.play(page, playing)
     await openPreview(page)
-    const playedButton = expect(page.locator(`#playStateButton-${playing}`))
+    const playedButton = expect(page.locator(`.previewItemEntry[data-id="${playing}"] .previewPlayStateButton`))
     if (server === '12') await playedButton.toHaveAttribute('data-played', 'true')
     else await playedButton.not.toHaveAttribute('data-played', 'true')
     const before = await playedCount(titleCount(page), 4)

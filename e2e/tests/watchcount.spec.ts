@@ -179,7 +179,7 @@ test('played toggle: the group list count follows', async ({ page, jf, pluginCon
     await openPreview(page)
     const before = await playedCount(titleCount(page), 6)
 
-    await page.locator(`#playStateButton-${toggled}`).click()
+    await page.locator(`.previewItemEntry[data-id="${toggled}"] .previewPlayStateButton`).click()
     await expect.poll(async () => (await jf.userData(toggled)).Played, { message: 'played on the server' }).toBe(true)
     await expect(titleCount(page)).toHaveText(`${before + 1}/6 watched`)
 

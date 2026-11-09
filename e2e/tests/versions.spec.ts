@@ -14,8 +14,8 @@ test('previewing another version: its runtime counts, playback stays', async ({ 
     await jf.seek(page, 30)
     await openPreview(page)
 
-    const select = page.locator(`#versionRow-${movie} select`)
-    const switchButton = page.locator(`#versionRow-${movie} .previewVersionPlayButton`)
+    const select = page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)
+    const switchButton = page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow .previewVersionPlayButton`)
     await expect(select).toBeEnabled()
     await expect(select).toHaveValue(movie)
     await expect(progressBar(page, movie)).toHaveAttribute('style', /width:\s*(49|50)\./)
@@ -29,7 +29,7 @@ test('previewing another version: its runtime counts, playback stays', async ({ 
     await page.screenshot({ path: testInfo.outputPath('version-preview.png') })
 
     // HasUserDataPerVersion is true on Jellyfin v12. These buttons act on the listed version.
-    const quickActions = [page.locator(`#playStateButton-${movie}`), page.locator(`#favoriteButton-${movie}`)]
+    const quickActions = [page.locator(`.previewItemEntry[data-id="${movie}"] .previewPlayStateButton`), page.locator(`.previewItemEntry[data-id="${movie}"] .previewFavoriteButton`)]
     for (const button of quickActions) {
         if (server === '12') await expect(button).toBeDisabled()
         else await expect(button).toBeEnabled()
@@ -51,7 +51,7 @@ test('ShowWatchProgress off: no bar while previewing another version', async ({ 
     await jf.play(page, movie, { mediaSourceId: movie })
     await openPreview(page)
 
-    const select = page.locator(`#versionRow-${movie} select`)
+    const select = page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)
     await expect(select).toBeEnabled()
     const fourK = (await select.locator('option', { hasText: '4K' }).getAttribute('value'))!
     await select.selectOption(fourK)
@@ -70,14 +70,14 @@ test('version switch on the playing item keeps the position', async ({ page, jf 
 
     await openPreview(page)
     // Versions load when the entry expands. The playing entry is expanded from the start.
-    const select = page.locator(`#versionRow-${movie} select`)
+    const select = page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)
     await expect(select).toBeEnabled()
     await expect(select.locator('option')).toHaveText(['1080p', '4K'])
     const fourK = await select.locator('option', { hasText: '4K' }).getAttribute('value')
     await select.selectOption(fourK!)
     await page.screenshot({ path: testInfo.outputPath('version-4k.png') })
 
-    await page.locator(`#versionRow-${movie} .previewVersionPlayButton`).click()
+    await page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow .previewVersionPlayButton`).click()
     await expect.poll(async () => (await jf.session(page)).PlayState?.MediaSourceId, { message: 'playing version' }).toBe(fourK)
     // Resumes where the 1080p version was, not at 0.
     await expect.poll(async () => (await videoState(page)).time, { message: 'position after switch' }).toBeGreaterThanOrEqual(19)
@@ -95,7 +95,7 @@ test('previewing a shorter version than the playing one: position clamps to its 
     await jf.seek(page, 80)
     await openPreview(page)
 
-    const select = page.locator(`#versionRow-${movie} select`)
+    const select = page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)
     await expect(select).toBeEnabled()
     await expect(select).toHaveValue(fourK)
     await expect(progressBar(page, movie)).toHaveAttribute('style', /width:\s*88\./)
@@ -130,7 +130,7 @@ test('▶ on a collapsed entry resumes at the saved position, on the version tha
     await jf.setPosition(saved, 40)
 
     await listAfterOtherMovies(page, jf, movie)
-    await expect(page.locator(`#versionRow-${movie} select`), 'versions not loaded yet').toBeDisabled()
+    await expect(page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`), 'versions not loaded yet').toBeDisabled()
     await playButton(page, movie).click()
 
     await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(movie)
@@ -144,9 +144,9 @@ test('popup kept open (AutoClosePreview off): switch button on a non-playing ent
     const { movie, fourK } = await versionsWithoutProgress(page, jf)
 
     await listAfterOtherMovies(page, jf, movie)
-    await page.locator(`#item-${movie} .previewItemContainer`).click()
-    const select = page.locator(`#versionRow-${movie} select`)
-    const switchButton = page.locator(`#versionRow-${movie} .previewVersionPlayButton`)
+    await page.locator(`.previewItemEntry[data-id="${movie}"] .previewItemContainer`).click()
+    const select = page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)
+    const switchButton = page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow .previewVersionPlayButton`)
     await expect(select).toBeEnabled()
     await select.selectOption(fourK)
     await expect(switchButton).toBeEnabled()
@@ -167,17 +167,17 @@ test('played toggle after the versions loaded, then switch button: starts at the
     await jf.setPosition(saved, 40)
 
     await listAfterOtherMovies(page, jf, movie)
-    await page.locator(`#item-${movie} .previewItemContainer`).click()
-    const select = page.locator(`#versionRow-${movie} select`)
+    await page.locator(`.previewItemEntry[data-id="${movie}"] .previewItemContainer`).click()
+    const select = page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)
     await expect(select).toBeEnabled()
     // Played and favorite act on the primary, disabled while another version shows on Jellyfin v12.
     await select.selectOption(movie)
-    await page.locator(`#playStateButton-${movie}`).click()
+    await page.locator(`.previewItemEntry[data-id="${movie}"] .previewPlayStateButton`).click()
     await expect.poll(async () => (await jf.userData(movie)).Played, { message: 'played on the server' }).toBe(true)
     const serverSeconds = (await jf.userData(saved)).PlaybackPositionTicks / ticksPerSecond
 
     await select.selectOption(fourK)
-    await page.locator(`#versionRow-${movie} .previewVersionPlayButton`).click()
+    await page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow .previewVersionPlayButton`).click()
     await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(movie)
     await expect.poll(async () => (await videoState(page)).time, { message: 'video playing' }).toBeGreaterThan(0)
     expect(Math.abs((await videoState(page)).time - serverSeconds), `started at ${serverSeconds} s on the server`).toBeLessThan(10)
@@ -204,7 +204,7 @@ test('ShowAlternateVersions off: no select, ▶ resumes the version that holds t
     await jf.setPosition(saved, 40)
 
     await listAfterOtherMovies(page, jf, movie)
-    await expect(page.locator(`#versionRow-${movie} select`)).toHaveCount(0)
+    await expect(page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)).toHaveCount(0)
     await playButton(page, movie).click()
     await expect.poll(() => jf.nowPlaying(page), { message: 'started entry' }).toBe(movie)
     await expect.poll(async () => (await videoState(page)).time, { message: 'resumed position' }).toBeGreaterThanOrEqual(39)
@@ -220,9 +220,9 @@ test('ShowAlternateVersions off: no select, ▶ resumes the version that holds t
     expect(Math.abs(width - percent)).toBeLessThan(3)
 })
 
-const versionSelect = (page: Page, movie: string): Locator => page.locator(`#versionRow-${movie} select`)
-const switchButton = (page: Page, movie: string): Locator => page.locator(`#versionRow-${movie} .previewVersionPlayButton`)
-const expand = (page: Page, itemId: string): Promise<void> => page.locator(`#item-${itemId} .previewItemContainer`).click()
+const versionSelect = (page: Page, movie: string): Locator => page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow select`)
+const switchButton = (page: Page, movie: string): Locator => page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow .previewVersionPlayButton`)
+const expand = (page: Page, itemId: string): Promise<void> => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewItemContainer`).click()
 const barWidth = async (page: Page, itemId: string): Promise<number> =>
     parseFloat((await progressBar(page, itemId).getAttribute('style'))!.match(/width:\s*([\d.]+)/)![1])
 
@@ -259,7 +259,7 @@ test.describe('non-playing entry with versions', () => {
         await expect(versionSelect(page, movie)).toBeEnabled()
         await expect(versionSelect(page, movie).locator('option')).toHaveText(['1080p', '4K'])
         await versionSelect(page, movie).click()
-        await expect(page.locator(`#item-${movie} .previewListItemContent`)).toBeVisible()
+        await expect(page.locator(`.previewItemEntry[data-id="${movie}"] .previewListItemContent`)).toBeVisible()
     })
 
     test('switch button starts the selected version at its saved position', async ({ page, jf, server }) => {
@@ -278,8 +278,8 @@ test.describe('non-playing entry with versions', () => {
     const starters: [string, (page: Page, movie: string) => Promise<void>][] = [
         ['▶', (page, movie) => playButton(page, movie).click()],
         ['the thumbnail overlay', async (page, movie) => {
-            await page.locator(`#cardOverlay-${movie}`).hover()
-            await page.locator(`#start-item-${movie}`).click()
+            await page.locator(`.previewItemEntry[data-id="${movie}"] .previewCardOverlay`).hover()
+            await page.locator(`.previewItemEntry[data-id="${movie}"] .previewStartButton`).click()
         }],
     ]
     for (const [name, start] of starters) {
@@ -327,7 +327,7 @@ test.describe('non-playing entry with versions', () => {
         const { movie, fourK } = await versionsWithoutProgress(page, jf)
         await listAfterOtherMovies(page, jf, movie)
         await expand(page, movie)
-        const quickActions = [page.locator(`#playStateButton-${movie}`), page.locator(`#favoriteButton-${movie}`)]
+        const quickActions = [page.locator(`.previewItemEntry[data-id="${movie}"] .previewPlayStateButton`), page.locator(`.previewItemEntry[data-id="${movie}"] .previewFavoriteButton`)]
 
         await versionSelect(page, movie).selectOption(fourK)
         for (const button of quickActions) await expect(button).toBeDisabled()
@@ -382,7 +382,7 @@ test("previewed version's own title, description and image (mock)", async ({ pag
     const movie = await jf.itemId(versionMovie)
     await jf.play(page, movie, { mediaSourceId: movie })
     await openPreview(page)
-    const title = page.locator(`#item-${movie} .previewItemTitle .actionSheetItemText`)
+    const title = page.locator(`.previewItemEntry[data-id="${movie}"] .previewItemTitle .actionSheetItemText`)
     const originalTitle = await title.innerText()
     const fourK = (await versionSelect(page, movie).locator('option', { hasText: '4K' }).getAttribute('value'))!
 
@@ -420,8 +420,8 @@ test('item with a single source: no version select', async ({ page, jf }) => {
     const movie = await jf.itemId(collectionMovie('A'))
     await jf.play(page, movie)
     await openPreview(page)
-    await expect(page.locator(`#item-${movie} .previewListItemContent`)).toBeVisible()
-    await expect(page.locator(`#versionRow-${movie}`)).toHaveCount(0)
+    await expect(page.locator(`.previewItemEntry[data-id="${movie}"] .previewListItemContent`)).toBeVisible()
+    await expect(page.locator(`.previewItemEntry[data-id="${movie}"] .previewVersionRow`)).toHaveCount(0)
 })
 
 test('Jellyfin v12: crossing MaxResumePct on 4K counts once, the bar holds when the primary arrives at position 0', async ({ page, jf, server, pluginConfig }) => {

@@ -6,11 +6,13 @@ export class PlaybackHandler {
     constructor(private logger: Logger) { }
 
     // groupId: group the item is listed in. Play queue group keeps the queue.
-    async play(itemId: string, startPositionTicks: number, mediaSourceId?: string, groupId?: string): Promise<void | Response> {
+    // position: entry's position in that group. Picks the copy of an item that is listed twice.
+    async play(itemId: string, startPositionTicks: number, mediaSourceId?: string, groupId?: string, position?: number): Promise<void | Response> {
         try {
             const query: Record<string, string> = {}
             if (mediaSourceId) query.mediaSourceId = mediaSourceId
             if (groupId) query.groupId = groupId
+            if (groupId && position !== undefined) query.index = String(position)
 
             const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.PLAY_MEDIA}`
                 .replace('{itemId}', itemId)

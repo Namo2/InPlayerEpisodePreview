@@ -1,4 +1,5 @@
-import {applyDescriptionReadMore, ListElementTemplate} from "./Components/ListElementTemplate";
+import {applyDescriptionReadMore, ListElementTemplate, setEntryPlaying} from "./Components/ListElementTemplate";
+import {getAllEntries} from "./Components/ListEntries";
 import {PreviewItem} from "./Models/PreviewData/PreviewItem";
 import {ProgramDataStore} from "./Services/ProgramDataStore";
 import {Group, UNKNOWN_WATCHED_COUNT} from "./Models/PreviewData/Group";
@@ -22,22 +23,22 @@ export class ListElementFactory {
 
     constructor(private playbackHandler: PlaybackHandler, private programDataStore: ProgramDataStore, private logger: Logger) { }
 
-    public async createItemElements(items: PreviewItem[], parentDiv: HTMLElement, offset: number = 0): Promise<void> {
+    public async createItemElements(items: PreviewItem[], parentDiv: HTMLElement, groupId: string, offset: number = 0): Promise<void> {
         const numberByPosition = numberByPositionTypes.has(this.programDataStore.type)
 
         for (let i: number = 0; i < items.length; i++) {
             // For Playlists/BoxSets, show the actual list position instead of the IndexNumber from their season/episode.
             const item = numberByPosition ? { ...items[i], IndexNumber: offset + i + 1, IndexNumberEnd: undefined } : items[i]
-            await this.renderItem(item, parentDiv, offset + i)
+            await this.renderItem(item, parentDiv, offset + i, groupId, offset + i)
         }
     }
     
-    public async prependItemElements(items: PreviewItem[], parentDiv: HTMLElement, offset: number): Promise<void> {
+    public async prependItemElements(items: PreviewItem[], parentDiv: HTMLElement, groupId: string, offset: number): Promise<void> {
         const numberByPosition = numberByPositionTypes.has(this.programDataStore.type)
 
         for (let i: number = items.length - 1; i >= 0; i--) {
             const item = numberByPosition ? { ...items[i], IndexNumber: offset + i + 1, IndexNumberEnd: undefined } : items[i]
-            await this.renderItem(item, parentDiv, -1)
+            await this.renderItem(item, parentDiv, -1, groupId, offset + i)
         }
     }
 
@@ -50,53 +51,57 @@ export class ListElementFactory {
     }
 
     // Collapses all entries, then expands and selects this one
-    private selectItem(itemId: string, template: ListElementTemplate): void {
+    private selectItem(entry: Element, template: ListElementTemplate): void {
         document.querySelectorAll(".previewListItemContent").forEach((element: Element): void => {
             element.classList.add('hide');
             element.classList.remove('selectedListItem');
         });
 
-        const itemContainer: Element = document.getElementById(`item-${itemId}`).querySelector('.previewListItemContent');
+        const itemContainer: Element = entry.querySelector('.previewListItemContent');
         this.expandItem(itemContainer, true, template);
-        itemContainer.parentElement.scrollIntoView({ block: "start" });
+        entry.scrollIntoView({ block: "start" });
     }
 
-    private templateOf(itemId: string | null): ListElementTemplate | undefined {
-        const element = itemId ? document.getElementById(`item-${itemId}`) : null
-        return element ? this.templates.get(element) : undefined
-    }
+    // Overlay, ▶, selection, expansion and the version switch button follow the playing entry, if it is listed
+    public onPlayingItemChanged(): void {
+        let playingEntry: { element: HTMLElement, template: ListElementTemplate } | undefined
+        for (const element of getAllEntries()) {
+            const template = this.templates.get(element)
+            if (!template) continue
 
-    // Selection, expansion and the version switch button follow the playing entry, if it is listed
-    public onPlayingItemChanged(previousItemId: string | null, itemId: string): void {
-        this.templateOf(previousItemId)?.onPlayingItemChanged()
-        const template = this.templateOf(itemId)
-        if (!template) return
+            const isPlaying = template.isPlaying
+            setEntryPlaying(element, isPlaying)
+            template.onPlayingItemChanged()
+            if (isPlaying) playingEntry = { element, template }
+        }
+        if (!playingEntry) return
 
-        template.onPlayingItemChanged()
         if (this.programDataStore.pluginSettings.ExpandAllItems) {
             document.querySelectorAll('.previewListItemContent.selectedListItem').forEach(element => element.classList.remove('selectedListItem'))
-            document.getElementById(`item-${itemId}`).querySelector('.previewListItemContent')?.classList.add('selectedListItem')
+            playingEntry.element.querySelector('.previewListItemContent')?.classList.add('selectedListItem')
         } else {
-            this.selectItem(itemId, template)
+            this.selectItem(playingEntry.element, playingEntry.template)
         }
     }
 
-    private async renderItem(item: PreviewItem, parentDiv: HTMLElement, positionAfterIndex: number): Promise<void> {
-        const itemListElementTemplate = new ListElementTemplate(parentDiv, positionAfterIndex, item, this.playbackHandler, this.programDataStore);
+    private async renderItem(item: PreviewItem, parentDiv: HTMLElement, positionAfterIndex: number, groupId: string, position: number): Promise<void> {
+        const itemListElementTemplate = new ListElementTemplate(parentDiv, positionAfterIndex, item, position, groupId,
+            this.playbackHandler, this.programDataStore, () => this.onPlayingItemChanged());
         const renderedElement = itemListElementTemplate.render((e: MouseEvent) => {
             e.stopPropagation();
 
             // when every item is already expanded, there's nothing left to toggle
             if (this.programDataStore.pluginSettings.ExpandAllItems) return;
 
-            this.selectItem(item.Id, itemListElementTemplate);
+            this.selectItem(renderedElement, itemListElementTemplate);
         });
         this.templates.set(renderedElement, itemListElementTemplate);
 
-        const itemNode: Element = document.getElementById(`item-${item.Id}`).querySelector('.previewListItemContent');
+        const itemNode: Element = renderedElement.querySelector('.previewListItemContent');
+        const isPlaying = itemListElementTemplate.isPlaying
         if (this.programDataStore.pluginSettings.ExpandAllItems) {
-            this.expandItem(itemNode, item.Id === this.programDataStore.activeMediaSourceId, itemListElementTemplate);
-        } else if (item.Id === this.programDataStore.activeMediaSourceId) {
+            this.expandItem(itemNode, isPlaying, itemListElementTemplate);
+        } else if (isPlaying) {
             this.expandItem(itemNode, true, itemListElementTemplate);
         }
     }
@@ -116,6 +121,7 @@ export class ListElementFactory {
     
     private attachScrollPagination(
         parentDiv: HTMLElement,
+        groupId: string,
         loadPage: (startIndex: number) => Promise<GroupItemsResult>,
         viewToken: number,
         initialTotalLoaded: number,
@@ -141,7 +147,7 @@ export class ListElementFactory {
                 if (this.isViewGone(parentDiv, viewToken)) return
 
                 spinner.remove()
-                await this.createItemElements(items, parentDiv, totalLoaded)
+                await this.createItemElements(items, parentDiv, groupId, totalLoaded)
                 totalLoaded += items.length
                 totalRecordCount = newTotalRecordCount
                 loadedCount = items.length
@@ -173,7 +179,7 @@ export class ListElementFactory {
 
                 const scrollHeightBeforePrepend = parentDiv.scrollHeight
                 spinner.remove()
-                await this.prependItemElements(items, parentDiv, newStartIndex)
+                await this.prependItemElements(items, parentDiv, groupId, newStartIndex)
                 parentDiv.scrollTop += parentDiv.scrollHeight - scrollHeightBeforePrepend
                 loadedStartIndex = newStartIndex
                 loadedCount = items.length
@@ -219,6 +225,7 @@ export class ListElementFactory {
 
     public async createLazyItemList(
         parentDiv: HTMLElement,
+        groupId: string,
         loadPage: (startIndex: number) => Promise<GroupItemsResult>,
         viewToken: number,
         initialPage?: GroupItemsResult,
@@ -227,10 +234,10 @@ export class ListElementFactory {
         const firstPage = initialPage ?? await loadPage(0)
         if (this.isViewGone(parentDiv, viewToken)) return
 
-        await this.createItemElements(firstPage.items, parentDiv, initialOffset)
+        await this.createItemElements(firstPage.items, parentDiv, groupId, initialOffset)
 
         const totalLoaded = initialOffset + firstPage.items.length
-        this.attachScrollPagination(parentDiv, loadPage, viewToken, totalLoaded, firstPage.totalRecordCount, initialOffset)
+        this.attachScrollPagination(parentDiv, groupId, loadPage, viewToken, totalLoaded, firstPage.totalRecordCount, initialOffset)
     }
 
     private async fetchGroupWatchedCount(groupId: string): Promise<{ playedItemCount: number, totalItemCount: number, playedRuntimeTicks: number, totalRuntimeTicks: number }> {
@@ -300,7 +307,7 @@ export class ListElementFactory {
                 const initialOffset = cached?.loadedStartIndex ?? 0
 
                 try {
-                    await this.createLazyItemList(parentDiv, (startIndex) => loadItems(groups[i].groupId, startIndex), viewToken, initialPage, initialOffset)
+                    await this.createLazyItemList(parentDiv, groups[i].groupId, (startIndex) => loadItems(groups[i].groupId, startIndex), viewToken, initialPage, initialOffset)
                     if (!this.isViewGone(parentDiv, viewToken)) this.scrollToSelectedItem(parentDiv)
                 } catch (ex: unknown) {
                     this.logger.error(`Couldn't load items for group ${groups[i].groupId}`, ex)

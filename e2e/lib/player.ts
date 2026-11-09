@@ -63,7 +63,6 @@ export async function expectNoPreviewButton(page: Page): Promise<void> {
 
 /**
  * Opens an item's details page, for starting playback with jellyfin-web's own buttons.
- * The plugin looks up the item's type on this route. A start before the answer doesn't count as coming from a collection.
  */
 export async function openDetails(page: Page, itemId: string): Promise<void> {
     // The load event of /web/ comes before jellyfin-web's start redirect to home. That redirect replaces a route set in between.
@@ -84,18 +83,18 @@ export const popupTitle = (page: Page): Locator => page.locator('#previewPopup .
 /** Entries of the group list (title click). Click these, not the text span inside. */
 export const groupEntries = (page: Page): Locator => page.locator('#popupContentContainer .previewListItem')
 
-export const listEntries = (page: Page): Locator => page.locator('#popupContentContainer .previewListItem[data-id]')
+export const listEntries = (page: Page): Locator => page.locator('#popupContentContainer .previewItemEntry')
 
-export const isSelected = (page: Page, itemId: string): Locator => page.locator(`#item-${itemId} .previewListItemContent.selectedListItem`)
+export const isSelected = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewListItemContent.selectedListItem`)
 
 /** ▶ in the entry's title row. Disabled on the playing entry. */
-export const playButton = (page: Page, itemId: string): Locator => page.locator(`#playButton-${itemId}`)
+export const playButton = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewPlayButton`)
 
-export const progressBar = (page: Page, itemId: string): Locator => page.locator(`#item-${itemId} .itemProgressBarForeground`)
+export const progressBar = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .itemProgressBarForeground`)
 
-export const description = (page: Page, itemId: string): Locator => page.locator(`#item-${itemId} .previewItemDescription`)
+export const description = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewItemDescription`)
 
-export const thumbnail = (page: Page, itemId: string): Locator => page.locator(`#previewItemImageCard-${itemId}`)
+export const thumbnail = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewItemImage`)
 
 export const titleCount = (page: Page): Locator =>
     page.locator('#popupFocusContainer .previewPopupTitle .previewGroupWatchedCountText')

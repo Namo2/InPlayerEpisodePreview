@@ -4,6 +4,7 @@ import {Group} from "../Models/PreviewData/Group";
 import {nextWatchCountDisplayMode, renderWatchedCountInnerHtml} from "../Models/PreviewData/WatchProgress";
 import {updateEndTimeDisplay} from "../Components/ItemDetails";
 import {isShowingOtherVersion} from "../Components/VersionSelectTemplate";
+import {getItemEntries} from "../Components/ListEntries";
 
 type UserDataChangedEntry = {
     ItemId: string
@@ -39,32 +40,35 @@ export function updateWatchedCountDom(programDataStore: ProgramDataStore, group:
     if (groupListWatchedCount) renderWatchedCountInto(programDataStore, groupListWatchedCount, group)
 }
 
-export function updateBlurDom(programDataStore: ProgramDataStore, itemId: string, played: boolean): void {
+export function updateEntryBlurDom(programDataStore: ProgramDataStore, entry: Element, played: boolean): void {
     const settings = programDataStore.pluginSettings
     const shouldBlur = !(settings.OnlyBlurUnwatched && played)
-    document.getElementById(`previewItemImageCard-${itemId}`)?.classList.toggle('blur', settings.BlurThumbnail && shouldBlur)
-    document.getElementById(`item-${itemId}`)?.querySelector('.previewItemDescription')?.classList.toggle('blur', settings.BlurDescription && shouldBlur)
+    entry.querySelector('.previewItemImage')?.classList.toggle('blur', settings.BlurThumbnail && shouldBlur)
+    entry.querySelector('.previewItemDescription')?.classList.toggle('blur', settings.BlurDescription && shouldBlur)
 }
 
-// Updates or creates the progress bar of a rendered list item
-export const updateItemProgressDom = (programDataStore: ProgramDataStore, itemId: string, percentage: number): void => {
+export function updateBlurDom(programDataStore: ProgramDataStore, itemId: string, played: boolean): void {
+    for (const entry of getItemEntries(itemId))
+        updateEntryBlurDom(programDataStore, entry, played)
+}
+
+// Updates or creates the progress bar of a rendered list entry
+export const updateEntryProgressDom = (programDataStore: ProgramDataStore, entry: Element, percentage: number): void => {
     if (!programDataStore.pluginSettings.ShowWatchProgress)
         return
 
-    const itemElement = document.getElementById(`item-${itemId}`)
     if (!percentage) {
-        itemElement?.querySelector('.itemProgressBar')?.remove()
+        entry.querySelector('.itemProgressBar')?.remove()
         return
     }
 
-    const foreground = itemElement?.querySelector<HTMLElement>('.itemProgressBarForeground')
+    const foreground = entry.querySelector<HTMLElement>('.itemProgressBarForeground')
     if (foreground) {
         foreground.style.width = `${percentage}%`
         return
     }
 
-    const scalable = document.getElementById(`previewItemImageCard-${itemId}`)?.parentElement
-    scalable?.querySelector('#cardOverlay-' + itemId)?.insertAdjacentHTML('beforebegin',
+    entry.querySelector('.previewCardOverlay')?.insertAdjacentHTML('beforebegin',
         `<div class="innerCardFooter fullInnerCardFooter innerCardFooterClear itemProgressBar">
             <div class="itemProgressBarForeground" style="width:${percentage}%;"></div>
         </div>`)
@@ -72,10 +76,12 @@ export const updateItemProgressDom = (programDataStore: ProgramDataStore, itemId
 
 // Shows a position that doesn't come from the video element
 function updateSavedPositionDom(programDataStore: ProgramDataStore, item: PreviewItem): void {
-    if (isShowingOtherVersion(item.Id)) return
+    for (const entry of getItemEntries(item.Id)) {
+        if (isShowingOtherVersion(entry)) continue
 
-    updateItemProgressDom(programDataStore, item.Id, item.UserData.PlayedPercentage ?? 0)
-    updateEndTimeDisplay(item)
+        updateEntryProgressDom(programDataStore, entry, item.UserData.PlayedPercentage ?? 0)
+        updateEndTimeDisplay(entry, item)
+    }
 }
 
 // Video element owns the position of the playing item

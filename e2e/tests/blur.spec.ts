@@ -108,7 +108,7 @@ test.describe('OnlyBlurUnwatched', () => {
         await expectBlurClass(description(page, unplayed), true)
         await expectBlurClass(thumbnail(page, unplayed), true)
 
-        const toggle = page.locator(`#playStateButton-${unplayed}`)
+        const toggle = page.locator(`.previewItemEntry[data-id="${unplayed}"] .previewPlayStateButton`)
         await toggle.click()
         await expect.poll(async () => (await jf.userData(unplayed)).Played, { message: 'played on the server' }).toBe(true)
         await expectBlurClass(description(page, unplayed), false)

@@ -2,23 +2,23 @@ import {BaseTemplate} from "./BaseTemplate"
 import {ItemVersion} from "../Models/PreviewData/ItemVersion"
 import {PreviewItem} from "../Models/PreviewData/PreviewItem"
 
-// True while the playing item shows a version other than the playing one
-export const isPreviewingOtherVersion = (itemId: string): boolean => {
-    const select = document.getElementById(`versionSelect-${itemId}`) as HTMLSelectElement | null
+const versionSelectOf = (entry: Element): HTMLSelectElement | null => entry.querySelector<HTMLSelectElement>('.previewVersionSelect')
+
+// True while the playing entry shows a version other than the playing one
+export const isPreviewingOtherVersion = (entry: Element): boolean => {
+    const select = versionSelectOf(entry)
     const playingVersionId = select?.dataset.playingVersionId
     return !!playingVersionId && select.value !== playingVersionId
 }
 
-// True while an item shows a version other than itself. Not before its versions are loaded.
-export const isShowingOtherVersion = (itemId: string): boolean => {
-    const select = document.getElementById(`versionSelect-${itemId}`) as HTMLSelectElement | null
-    return !!select && !select.disabled && select.value !== itemId
+// True while an entry shows a version other than its item. Not before its versions are loaded.
+export const isShowingOtherVersion = (entry: HTMLElement): boolean => {
+    const select = versionSelectOf(entry)
+    return !!select && !select.disabled && select.value !== entry.dataset.id
 }
 
-export const getSelectedVersionRunTimeTicks = (itemId: string): number | undefined => {
-    const select = document.getElementById(`versionSelect-${itemId}`) as HTMLSelectElement | null
-    return Number(select?.selectedOptions[0]?.dataset.runTimeTicks) || undefined
-}
+export const getSelectedVersionRunTimeTicks = (entry: Element): number | undefined =>
+    Number(versionSelectOf(entry)?.selectedOptions[0]?.dataset.runTimeTicks) || undefined
 
 // Switching keeps the playback position. Position is clamped to the item's runtime.
 export const carryPositionOver = (item: PreviewItem, positionTicks: number): PreviewItem => {
@@ -37,11 +37,11 @@ export class VersionSelectTemplate extends BaseTemplate {
     private readonly selectId: string
     private readonly buttonId: string
 
-    constructor(container: HTMLElement, positionAfterIndex: number, itemId: string, private versionCount: number) {
+    constructor(container: HTMLElement, positionAfterIndex: number, entryKey: string, private versionCount: number) {
         super(container, positionAfterIndex)
-        this.setElementId(`versionRow-${itemId}`)
-        this.selectId = `versionSelect-${itemId}`
-        this.buttonId = `versionPlayButton-${itemId}`
+        this.setElementId(`versionRow-${entryKey}`)
+        this.selectId = `versionSelect-${entryKey}`
+        this.buttonId = `versionPlayButton-${entryKey}`
     }
 
     getTemplate(): string {

@@ -218,13 +218,33 @@ public class FolderPreviewService
         if (_folderChildrenCache.TryGetValue(key, out var cached) && DateTime.UtcNow - cached.CachedAt < FolderChildrenCacheTtl)
             return cached.Children;
         
-        List<BaseItem> children = WithCurrentInstances([
+        List<BaseItem> children = [
             .. folder
                 .GetChildren(user, true, new InternalItemsQuery(user))
                 .Where(c => Config.DisplayMissingEpisodes || c.LocationType != LocationType.Virtual)
-        ]);
+        ];
+        if (folder is Playlist playlist)
+            children = WithPlaylistCopies(playlist, children);
+
+        children = WithCurrentInstances(children);
         _folderChildrenCache[key] = (DateTime.UtcNow, children);
         return children;
+    }
+
+    /// <summary>
+    /// Lists the playlist's entries in playlist order, an item as often as the playlist holds it.
+    /// Jellyfin v12 keeps duplicates in a playlist, GetChildren lists each item once.
+    /// Same list as Jellyfin's /Playlists/{id}/Items. Only items in <paramref name="children"/> count, they passed the user's access check.
+    /// </summary>
+    private static List<BaseItem> WithPlaylistCopies(Playlist playlist, List<BaseItem> children)
+    {
+        var childrenById = children.DistinctBy(c => c.Id).ToDictionary(c => c.Id);
+        return [
+            .. playlist.GetManageableItems()
+                .Select(entry => entry.Item2)
+                .Where(item => item is not null && childrenById.ContainsKey(item.Id))
+                .Select(item => childrenById[item.Id])
+        ];
     }
 
     /// <summary>

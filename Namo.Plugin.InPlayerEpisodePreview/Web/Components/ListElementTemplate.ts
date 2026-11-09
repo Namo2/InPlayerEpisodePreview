@@ -7,16 +7,17 @@ import {ItemDetailsTemplate} from "./ItemDetails"
 import {ProgramDataStore} from "../Services/ProgramDataStore"
 import {PreviewItem} from "../Models/PreviewData/PreviewItem"
 import {ItemType} from "../Models/ItemType"
-import {adjustWatchedCount, togglePlayedStateLocally, updateBlurDom, updateItemProgressDom} from "../Services/DataFetcher"
+import {adjustWatchedCount, togglePlayedStateLocally, updateEntryBlurDom, updateEntryProgressDom} from "../Services/DataFetcher"
 import {ExpandedItemLayout} from "../Models/ExpandedItemLayout"
 import {carryPositionOver, VersionSelectTemplate} from "./VersionSelectTemplate"
 import {ItemVersion} from "../Models/PreviewData/ItemVersion"
 import {escapeHtml, sanitizeHtml} from "../Services/Html"
+import {entryKey} from "./ListEntries"
 
-// Shows/hides the "start playback" overlay for a rendered list item
-export const setItemOverlayActive = (itemId: string, isActive: boolean): void => {
-    document.getElementById(`cardOverlay-${itemId}`)?.classList.toggle('hide', isActive)
-    document.getElementById(`playButton-${itemId}`)?.toggleAttribute('disabled', isActive)
+// Shows/hides the "start playback" overlay of a rendered list entry
+export const setEntryPlaying = (entry: Element, isPlaying: boolean): void => {
+    entry.querySelector('.previewCardOverlay')?.classList.toggle('hide', isPlaying)
+    entry.querySelector('.previewPlayButton')?.toggleAttribute('disabled', isPlaying)
 }
 
 // Show a "Show more" button if description exceeds max height
@@ -43,7 +44,7 @@ export const applyDescriptionReadMore = (itemContainer: Element): void => {
 // Empty for Movies, or items without an IndexNumber.
 const indexNumberHtml = (item: PreviewItem, groupType: ItemType): string => {
     if (!item.IndexNumber || groupType === ItemType.Movie) return ''
-    
+
     if (item.IndexNumberEnd && item.IndexNumberEnd !== item.IndexNumber) {
         return `<span>${item.IndexNumber}-${item.IndexNumberEnd}</span>`
     }
@@ -56,6 +57,7 @@ const primaryImageUrl = (itemId: string, imageTag?: string): string | null =>
     imageTag ? `../Items/${itemId}/Images/Primary?tag=${imageTag}` : null
 
 export class ListElementTemplate extends BaseTemplate {
+    private readonly key: string
     private readonly quickActionContainer: HTMLElement
     private playStateIcon: PlayStateIconTemplate
     private favoriteIcon: FavoriteIconTemplate
@@ -66,19 +68,33 @@ export class ListElementTemplate extends BaseTemplate {
     private versionsLoad?: Promise<void>
     // Version this item plays in the current session
     private playingVersionId?: string
+    private element?: HTMLElement
 
-    constructor(container: HTMLElement, positionAfterIndex: number, private item: PreviewItem, private playbackHandler: PlaybackHandler, private programDataStore: ProgramDataStore) {
+    // position: absolute position in the group. onPlaybackStart: this entry became the playing one.
+    constructor(container: HTMLElement, positionAfterIndex: number, private item: PreviewItem,
+                public readonly position: number, public readonly groupId: string,
+                private playbackHandler: PlaybackHandler, private programDataStore: ProgramDataStore,
+                private onPlaybackStart: () => void) {
         super(container, positionAfterIndex)
-        this.setElementId(`item-${item.Id}`)
+        this.key = entryKey(item.Id, position)
+        this.setElementId(`item-${this.key}`)
 
         // create temp quick action container
         this.quickActionContainer = document.createElement('div')
 
         // create quick actions
-        this.playStateIcon = new PlayStateIconTemplate(this.quickActionContainer, -1, this.item)
-        this.favoriteIcon = new FavoriteIconTemplate(this.quickActionContainer, 0, this.item)
+        this.playStateIcon = new PlayStateIconTemplate(this.quickActionContainer, -1, this.item, this.key)
+        this.favoriteIcon = new FavoriteIconTemplate(this.quickActionContainer, 0, this.item, this.key)
         if (!this.programDataStore.pluginSettings.ExpandAllItems)
-            this.playIcon = new PlayIconTemplate(this.quickActionContainer, -1, this.item, this.item.Id === this.programDataStore.activeMediaSourceId)
+            this.playIcon = new PlayIconTemplate(this.quickActionContainer, -1, this.item, this.key, this.isPlaying)
+    }
+
+    public get itemId(): string {
+        return this.item.Id
+    }
+
+    public get isPlaying(): boolean {
+        return this.programDataStore.isPlayingEntry(this.groupId, this.position, this.item.Id)
     }
 
     getTemplate(): string {
@@ -89,7 +105,7 @@ export class ListElementTemplate extends BaseTemplate {
 
         // add item details/info
         const detailsContainer: HTMLDivElement = document.createElement('div')
-        const details: ItemDetailsTemplate = new ItemDetailsTemplate(detailsContainer, -1, this.item)
+        const details: ItemDetailsTemplate = new ItemDetailsTemplate(detailsContainer, -1, this.item, this.key)
         details.render()
 
         const imageUrl: string | null = primaryImageUrl(this.item.Id, this.item.PrimaryImageTag)
@@ -125,8 +141,8 @@ export class ListElementTemplate extends BaseTemplate {
                         <div class="cardPadder cardPadder-overflowBackdrop lazy-hidden-children">
                             <span class="cardImageIcon material-icons tv" aria-hidden="true"/>
                         </div>
-                        <button id="previewItemImageCard-${this.item.Id}"
-                                class="cardImageContainer cardContent itemAction lazy blurhashed lazy-image-fadein-fast ${this.programDataStore.pluginSettings.BlurThumbnail && shouldBlur ? 'blur' : ''}"
+                        <button id="previewItemImageCard-${this.key}"
+                                class="cardImageContainer cardContent itemAction lazy blurhashed lazy-image-fadein-fast previewItemImage ${this.programDataStore.pluginSettings.BlurThumbnail && shouldBlur ? 'blur' : ''}"
                                 data-action="link"
                                 style="${imageUrl ? `background-image: url('${imageUrl}')` : ''}">
                         </button>
@@ -137,12 +153,12 @@ export class ListElementTemplate extends BaseTemplate {
                                 </div>
                             </div>` : ''
                         }
-                        <div id="cardOverlay-${this.item.Id}"
-                             class="cardOverlayContainer itemAction ${this.item.Id === this.programDataStore.activeMediaSourceId ? 'hide' : ''}"
+                        <div id="cardOverlay-${this.key}"
+                             class="cardOverlayContainer itemAction previewCardOverlay ${this.isPlaying ? 'hide' : ''}"
                              data-action="link">
-                            <button id="start-item-${this.item.Id}"
+                            <button id="start-item-${this.key}"
                                     is="paper-icon-button-light"
-                                    class="cardOverlayButton cardOverlayButton-hover itemAction paper-icon-button-light cardOverlayFab-primary"
+                                    class="cardOverlayButton cardOverlayButton-hover itemAction paper-icon-button-light cardOverlayFab-primary previewStartButton"
                                     data-action="resume">
                                 <span class="material-icons cardOverlayButtonIcon cardOverlayButtonIcon-hover play_arrow"
                                     aria-hidden="true"/>
@@ -184,7 +200,7 @@ export class ListElementTemplate extends BaseTemplate {
         // language=HTML
         return `
             <div id="${this.getElementId()}"
-                 class="listItem listItem-button actionSheetMenuItem emby-button previewListItem${useSideBySideLayout ? ' previewListItem-sideBySide' : ''}"
+                 class="listItem listItem-button actionSheetMenuItem emby-button previewListItem previewItemEntry${useSideBySideLayout ? ' previewListItem-sideBySide' : ''}"
                  is="emby-button"
                  data-id="${this.item.Id}">
                 ${useSideBySideLayout ? '' : titleRow}
@@ -197,14 +213,14 @@ export class ListElementTemplate extends BaseTemplate {
 
     public render(clickHandler: Function): HTMLElement {
         const renderedElement: HTMLElement = this.addElementToContainer()
+        this.element = renderedElement
         renderedElement.addEventListener('click', (e) => clickHandler(e))
-        
-        const playStateButton: HTMLElement = document.getElementById(`playStateButton-${this.item.Id}`)
-        playStateButton?.addEventListener('click', (e: MouseEvent) => {
+
+        renderedElement.querySelector('.previewPlayStateButton')?.addEventListener('click', (e: MouseEvent) => {
             e.stopPropagation()
             togglePlayedStateLocally(this.programDataStore, this.item.Id)
         })
-        
+
         renderedElement.querySelector('.previewItemDescription')
             ?.addEventListener('click', (e: MouseEvent) => e.stopPropagation())
 
@@ -223,12 +239,13 @@ export class ListElementTemplate extends BaseTemplate {
 
             // Position can have changed since this entry was rendered
             const currentItem = this.programDataStore.getItemById(this.item.Id) ?? this.item
-            void this.playbackHandler.play(this.item.Id, currentItem.UserData.PlaybackPositionTicks, undefined, this.programDataStore.activeGroupId)
+            this.markPlaying()
+            void this.playbackHandler.play(this.item.Id, currentItem.UserData.PlaybackPositionTicks, undefined, this.groupId, this.position)
             if (this.programDataStore.pluginSettings.AutoClosePreview)
                 document.getElementById('previewPopup')?.remove()
         }
-        document.getElementById(`start-item-${this.item.Id}`).addEventListener('click', startPlayback)
-        document.getElementById(`playButton-${this.item.Id}`)?.addEventListener('click', startPlayback)
+        renderedElement.querySelector('.previewStartButton')?.addEventListener('click', startPlayback)
+        renderedElement.querySelector('.previewPlayButton')?.addEventListener('click', startPlayback)
 
         if (this.programDataStore.pluginSettings.ShowAlternateVersions && (this.item.MediaSourceCount ?? 0) > 1)
             this.renderVersionSelect()
@@ -248,15 +265,17 @@ export class ListElementTemplate extends BaseTemplate {
         this.versionsLoad = this.loadVersions()
     }
 
-    private get isPlaying(): boolean {
-        return this.item.Id === this.programDataStore.activeMediaSourceId
+    // Started entry plays next, also a second copy of the playing item
+    private markPlaying(): void {
+        this.programDataStore.setPlayingEntry(this.groupId, this.position)
+        this.onPlaybackStart()
     }
 
     private renderVersionSelect(): void {
-        const detailsElement = document.getElementById(`item-${this.item.Id}-details`)
+        const detailsElement = this.element?.querySelector<HTMLElement>('.previewItemDetails')
         if (!detailsElement) return
 
-        this.versionSelect = new VersionSelectTemplate(detailsElement, detailsElement.children.length - 1, this.item.Id, this.item.MediaSourceCount)
+        this.versionSelect = new VersionSelectTemplate(detailsElement, detailsElement.children.length - 1, this.key, this.item.MediaSourceCount)
         this.versionSelect.render(
             (versionId: string) => this.showVersion(versionId),
             () => this.playSelectedVersion())
@@ -315,9 +334,10 @@ export class ListElementTemplate extends BaseTemplate {
 
         // Item becomes the playing one, its store data must match the started version for progress tracking
         this.setPlayingVersion(version, positionTicks)
+        this.markPlaying()
         this.showVersion(version.Id)
 
-        void this.playbackHandler.play(this.item.Id, positionTicks, version.Id, this.programDataStore.activeGroupId)
+        void this.playbackHandler.play(this.item.Id, positionTicks, version.Id, this.groupId, this.position)
         if (this.programDataStore.pluginSettings.AutoClosePreview)
             document.getElementById('previewPopup')?.remove()
     }
@@ -346,11 +366,11 @@ export class ListElementTemplate extends BaseTemplate {
         adjustWatchedCount(this.programDataStore, item, item.UserData.Played, played, item.UserData.PlaybackPositionTicks, positionTicks)
     }
 
-    // Renders the given version's data into this item. Display only, playback stays untouched.
+    // Renders the given version's data into this entry. Display only, playback stays untouched.
     private showVersion(versionId: string): void {
         const version = this.versions.find(v => v.Id === versionId)
-        const element = document.getElementById(`item-${this.item.Id}`)
-        if (!version || !element) return
+        const element = this.element
+        if (!version || !element?.isConnected) return
 
         const isPlayingVersion = this.isPlaying && version.Id === this.playingVersionId
         const storeItem = this.programDataStore.getItemById(this.item.Id) ?? this.item
@@ -362,12 +382,12 @@ export class ListElementTemplate extends BaseTemplate {
 
         const title = element.querySelector('.previewItemTitle .actionSheetItemText')
         if (title) title.textContent = displayItem.Name ?? ''
-        
-        const detailsElement = document.getElementById(`item-${this.item.Id}-details`)
+
+        const detailsElement = element.querySelector('.previewItemDetails')
         const versionRow = this.versionSelect.getElement()
         if (detailsElement && versionRow) {
             const detailsContainer = document.createElement('div')
-            new ItemDetailsTemplate(detailsContainer, -1, displayItem).render()
+            new ItemDetailsTemplate(detailsContainer, -1, displayItem, this.key).render()
             Array.from(detailsElement.children).filter(child => child !== versionRow).forEach(child => child.remove())
             versionRow.before(...Array.from(detailsContainer.firstElementChild.children))
         }
@@ -376,7 +396,7 @@ export class ListElementTemplate extends BaseTemplate {
         const [imageItemId, imageTag] = version.Item.PrimaryImageTag
             ? [version.Item.Id, version.Item.PrimaryImageTag]
             : [this.item.Id, this.item.PrimaryImageTag]
-        const imageCard = document.getElementById(`previewItemImageCard-${this.item.Id}`)
+        const imageCard = element.querySelector<HTMLElement>('.previewItemImage')
         const imageUrl = primaryImageUrl(imageItemId, imageTag)
         if (imageCard) imageCard.style.backgroundImage = imageUrl ? `url('${imageUrl}')` : ''
 
@@ -387,12 +407,12 @@ export class ListElementTemplate extends BaseTemplate {
             applyDescriptionReadMore(content)
         }
 
-        updateItemProgressDom(this.programDataStore, this.item.Id, displayItem.UserData.PlayedPercentage ?? 0)
-        updateBlurDom(this.programDataStore, this.item.Id, displayItem.UserData.Played)
-        
+        updateEntryProgressDom(this.programDataStore, element, displayItem.UserData.PlayedPercentage ?? 0)
+        updateEntryBlurDom(this.programDataStore, element, displayItem.UserData.Played)
+
         const quickActionsMatchVersion = !this.hasUserDataPerVersion || version.Id === this.item.Id
-        for (const buttonId of [`playStateButton-${this.item.Id}`, `favoriteButton-${this.item.Id}`])
-            document.getElementById(buttonId)?.toggleAttribute('disabled', !quickActionsMatchVersion)
+        element.querySelectorAll('.previewPlayStateButton, .previewFavoriteButton')
+            .forEach(button => button.toggleAttribute('disabled', !quickActionsMatchVersion))
 
         this.versionSelect.setButtonEnabled(!isPlayingVersion)
     }

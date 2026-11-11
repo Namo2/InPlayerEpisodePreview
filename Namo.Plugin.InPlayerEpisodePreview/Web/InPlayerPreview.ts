@@ -315,9 +315,11 @@ function onDocumentClickCapture(event: MouseEvent): void {
         return
     }
 
-    const actionElement = (event.target as HTMLElement)?.closest?.('[data-action]') as HTMLElement | null
-    const action = actionElement?.getAttribute('data-action')
-    const card = actionElement?.closest('[data-id]') as HTMLElement | null
+    // Handle playlist cards without the data-action attribute
+    const cardPlayButton = (event.target as HTMLElement)?.closest?.<HTMLElement>('.cardOverlayFab-primary')
+    const actionElement = cardPlayButton ?? (event.target as HTMLElement)?.closest?.<HTMLElement>('[data-action]')
+    const action = cardPlayButton ? 'resume' : actionElement?.getAttribute('data-action')
+    const card = actionElement?.closest<HTMLElement>('[data-id]')
     // Any other click closes a menu that is open
     menuCard = CARD_MENU_ACTIONS.has(action) ? card : null
     if (!card || !PLAYBACK_TRIGGER_ACTIONS.has(action)) return

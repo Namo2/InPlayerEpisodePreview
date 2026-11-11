@@ -151,6 +151,35 @@ test('collections library, play button on the collection card: collection is the
     await expect(isSelected(page, await jf.itemId(collectionMovie('A')))).toBeAttached()
 })
 
+// KefinTweaks (scripts/playlist.js) replaces the play button of playlist cards with a clone without data-action.
+// Its click handler stops the event and starts the playlist entries itself.
+test('playlist card whose play button lost its data-action: playlist is the group', async ({ page, jf }) => {
+    const { Items } = await jf.api<{ Items: { Id: string }[] }>('GET', `/Playlists/${jf.provision.playlistId}/Items?userId=${jf.provision.userId}`)
+    await openLibrary(page, jf, 'playlists')
+    const card = page.locator(`.card[data-id="${jf.provision.playlistId}"]:visible`)
+    await expect(card).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    // Can reload the page, so before the click.
+    await jf.ensureRemoteControl(page)
+    await card.hover()
+    const playButton = card.locator('.cardOverlayFab-primary')
+    await playButton.evaluate((button: HTMLElement) => {
+        const clone = button.cloneNode(true) as HTMLElement
+        clone.removeAttribute('data-action')
+        clone.addEventListener('click', event => {
+            event.preventDefault()
+            event.stopImmediatePropagation()
+        })
+        button.replaceWith(clone)
+    })
+    await playButton.click()
+    await jf.play(page, Items.map(i => i.Id))
+
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Plugin Test Playlist')
+    await expect(isSelected(page, Items[0].Id)).toBeAttached()
+})
+
 // The card links to the details page with serverId after the id.
 test('playlist reached through its card, then Play: playlist is the group', async ({ page, jf }) => {
     await openLibrary(page, jf, 'playlists')

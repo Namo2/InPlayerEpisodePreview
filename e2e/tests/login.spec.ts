@@ -1,14 +1,17 @@
 import { type Page } from '@playwright/test'
 import { flatShowEpisode, testShowEpisode } from '../lib/media'
 import { logInThroughUi, openPreview, playedCount, thumbnail, titleCount } from '../lib/player'
+import { requestsAnswered } from '../lib/requests'
 import { expect, test } from '../lib/test'
 
 // Own login. Logging out revokes the token, and the other tests share dev's saved one.
 test.use({ storageState: { cookies: [], origins: [] } })
 
-/** A person logs out from a page that has loaded. The plugin's requests for this route could race the logout otherwise. */
+/** A person logs out from the home page once it has loaded. The plugin's requests for this route could race the logout otherwise. */
 async function logOut(page: Page): Promise<void> {
-    await page.waitForLoadState('networkidle')
+    // Not networkidle: the page reached it at its first load, the wait returns at once.
+    await expect(page.locator('.homePage:visible')).toBeVisible()
+    await requestsAnswered(page)
     await page.evaluate(() => (window as any).Dashboard.logout())
 }
 

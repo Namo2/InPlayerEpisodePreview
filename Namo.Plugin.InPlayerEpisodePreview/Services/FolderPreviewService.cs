@@ -96,8 +96,8 @@ public class FolderPreviewService
     /// <summary>
     /// Like <see cref="GetWatchStats"/>, but counts additional video parts as their own entries, matching the listed items
     /// </summary>
-    public WatchStats GetVideoWatchStats(IEnumerable<Video> videos, User user)
-        => GetWatchStats(ExpandAdditionalParts(videos, user).Select(v => (BaseItem)v.Item), user);
+    public WatchStats GetListedWatchStats(IEnumerable<BaseItem> items, User user)
+        => GetWatchStats(ExpandAdditionalParts(items, user).Select(e => e.Item), user);
 
     /// <summary>
     /// Returns the groups of a folder with videos: its subfolders, or else the folder and its siblings.
@@ -114,7 +114,7 @@ public class FolderPreviewService
 
         // Physical library folder has the name of its path, not of the library.
         var name = _libraryManager.GetCollectionFolders(folder).FirstOrDefault()?.Name ?? folder.Name;
-        var stats = GetVideoWatchStats(ownChildren.OfType<Video>(), user);
+        var stats = GetListedWatchStats(ownChildren.OfType<Video>(), user);
         return [new PreviewGroup(folder.Id, name, 0, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks)];
     }
 
@@ -132,14 +132,14 @@ public class FolderPreviewService
             if (videosInSubfolder.Count == 0)
                 continue;
 
-            var subfolderStats = GetVideoWatchStats(videosInSubfolder, user);
+            var subfolderStats = GetListedWatchStats(videosInSubfolder, user);
             groups.Add(new PreviewGroup(subfolder.Id, subfolder.Name, groups.Count, subfolderStats.PlayedItemCount, subfolderStats.TotalItemCount, subfolderStats.PlayedRuntimeTicks, subfolderStats.TotalRuntimeTicks));
         }
 
         List<Video> looseVideos = [..children.OfType<Video>()];
         if (looseVideos.Count > 0)
         {
-            var looseStats = GetVideoWatchStats(looseVideos, user);
+            var looseStats = GetListedWatchStats(looseVideos, user);
             groups.Add(new PreviewGroup(looseVideosGroupId, "Videos", groups.Count, looseStats.PlayedItemCount, looseStats.TotalItemCount, looseStats.PlayedRuntimeTicks, looseStats.TotalRuntimeTicks));
         }
 
@@ -158,7 +158,7 @@ public class FolderPreviewService
             if (children.All(c => c.Id != movie.Id))
                 continue;
 
-            var stats = GetWatchStats(children, user);
+            var stats = GetListedWatchStats(children, user);
             groups.Add(new PreviewGroup(collection.Id, collection.Name, groups.Count, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks));
         }
 
@@ -196,14 +196,18 @@ public class FolderPreviewService
     /// isn't available everywhere, access is checked here instead via BaseItem.IsVisible(User), which
     /// has the same public signature on all three targeted versions.
     /// </remarks>
-    public List<(Video Item, Video? Owner)> ExpandAdditionalParts(IEnumerable<Video> videos, User user)
+    public List<(BaseItem Item, Video? Owner)> ExpandAdditionalParts(IEnumerable<BaseItem> items, User user)
     {
-        List<(Video, Video?)> result = [];
-        foreach (var video in videos)
+        // Parts cost a query per stacked video
+        if (!Config.DisplayAdditionalVideoParts)
+            return [..items.Select(item => (item, (Video?)null))];
+
+        List<(BaseItem, Video?)> result = [];
+        foreach (var item in items)
         {
-            result.Add((video, null));
-            if (Config.DisplayAdditionalVideoParts && video.IsStacked)
-                result.AddRange(video.GetAdditionalParts().Where(part => part.IsVisible(user)).Select(part => (part, (Video?)video)));
+            result.Add((item, null));
+            if (item is Video { IsStacked: true } video)
+                result.AddRange(video.GetAdditionalParts().Where(part => part.IsVisible(user)).Select(part => ((BaseItem)part, (Video?)video)));
         }
 
         return result;

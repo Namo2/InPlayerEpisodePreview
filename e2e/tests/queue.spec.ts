@@ -140,7 +140,7 @@ test('movie with an additional part played alone: its parts are no "Play Queue"'
     await openPreview(page)
 
     await expect(popupTitle(page)).toHaveText('Search Collections/Playlists')
-    expect(await listedIds(page)).toEqual([stacked])
+    expect(await listedIds(page)).toEqual([stacked, await jf.additionalPart(stacked)])
 })
 
 test('second part of a movie playing: listed and selected', async ({ page, jf }) => {

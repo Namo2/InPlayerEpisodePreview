@@ -270,16 +270,21 @@ test('playlist across pages (page size 2): numbered by position, also the prepen
     const { Id: playlistId } = await jf.api<{ Id: string }>('POST', '/Playlists', {
         Name: 'Paging Test Playlist', Ids: members, UserId: jf.provision.userId, MediaType: 'Video',
     })
+    // Part Movie's second part is listed after it (DisplayAdditionalVideoParts, default on)
+    const entries = [...members.slice(0, 5), await jf.additionalPart(members[4]), members[5]]
     try {
-        // Last entry: the first window holds entries 3 to 6, the first page gets prepended.
+        // Last entry: the first window holds entries 5 to 7, the first pages get prepended.
         await startFromDetails(page, jf, playlistId, members[5])
         await openPreview(page)
         await expect(popupTitle(page)).toHaveText('Paging Test Playlist')
         await expect(isSelected(page, members[5])).toBeAttached()
-        await scrollList(page, 'start')
-        await expect(listEntries(page)).toHaveCount(6)
-        expect(await listedIds(page)).toEqual(members)
-        expect(await entryNumbers(page)).toEqual(['1', '2', '3', '4', '5', '6'])
+        for (let i = 0; i < 6 && await listEntries(page).count() < 7; i++) {
+            await scrollList(page, 'start')
+            await page.waitForTimeout(300)
+        }
+        await expect(listEntries(page)).toHaveCount(7)
+        expect(await listedIds(page)).toEqual(entries)
+        expect(await entryNumbers(page)).toEqual(['1', '2', '3', '4', '5', '6', '7'])
     } finally {
         await jf.api('DELETE', `/Items/${playlistId}`)
     }
@@ -365,47 +370,69 @@ const stackedMemberCases: [string, (jf: Jellyfin, ids: string[]) => Promise<stri
     ['collection', async (jf, ids) => (await jf.api<{ Id: string }>('POST', `/Collections?name=Part%20Test%20Collection&ids=${ids.join(',')}`)).Id],
 ]
 for (const [name, create] of stackedMemberCases) {
-    test(`stacked movie in a ${name}, started on its page, part 2 playing: the ${name} stays the group`, async ({ page, jf }) => {
-        test.fail(true, 'Known bug: the server checks membership by the part\'s own id. Part 2 is no member, so PreviewItemType drops the '
-            + 'source and the popup lists part 2 alone.')
-        const [other, stacked] = await Promise.all([sharedMovie('Two'), partMovie].map(p => jf.itemId(p)))
-        const secondPart = await jf.additionalPart(stacked)
-        const containerId = await create(jf, [other, stacked])
-        try {
-            await startFromDetails(page, jf, containerId, stacked)
-            await openPreview(page)
-            const title = await popupTitle(page).textContent()
-            expect(title).toMatch(/^Part Test (Playlist|Collection)$/)
-            await page.mouse.click(10, 10)
-            await expect(page.locator('#previewPopup')).toHaveCount(0)
+    for (const withParts of [true, false]) {
+        test(`stacked movie in a ${name}, started on its page, part 2 playing, parts ${withParts ? 'listed' : 'not listed'}: the ${name} stays the group`,
+            async ({ page, jf, pluginConfig }) => {
+                await pluginConfig.set({ DisplayAdditionalVideoParts: withParts, WatchCountDisplayMode: 0 })
+                const [other, stacked] = await Promise.all([sharedMovie('Two'), partMovie].map(p => jf.itemId(p)))
+                const secondPart = await jf.additionalPart(stacked)
+                const containerId = await create(jf, [other, stacked])
+                try {
+                    await startFromDetails(page, jf, containerId, stacked)
+                    await openPreview(page)
+                    const title = await popupTitle(page).textContent()
+                    expect(title).toMatch(/^Part Test (Playlist|Collection)$/)
+                    await page.mouse.click(10, 10)
+                    await expect(page.locator('#previewPopup')).toHaveCount(0)
 
-            await jf.next(page)
-            expect(await jf.nowPlaying(page)).toBe(secondPart)
-            await openPreview(page)
-            await expect(popupTitle(page)).toHaveText(title!)
-            expect((await listedIds(page)).sort()).toEqual([other, stacked].sort())
-            await expect(isSelected(page, stacked)).toBeAttached()
-            expect(await recordedSource(page, jf)).toBe(200)
-        } finally {
-            await jf.api('DELETE', `/Items/${containerId}`)
-        }
-    })
+                    await jf.next(page)
+                    expect(await jf.nowPlaying(page)).toBe(secondPart)
+                    await openPreview(page)
+                    await expect(popupTitle(page)).toHaveText(title!)
+                    const listed = await listedIds(page)
+                    const expected = withParts ? [other, stacked, secondPart] : [other, stacked]
+                    expect([...listed].sort()).toEqual([...expected].sort())
+                    if (withParts) expect(listed.indexOf(secondPart), 'part right after its movie').toBe(listed.indexOf(stacked) + 1)
+                    await expect(titleCount(page)).toHaveText(new RegExp(`^\\d/${expected.length} watched$`))
+                    // Without parts the movie's entry stands in for its playing part
+                    const playing = withParts ? secondPart : stacked
+                    await expect(isSelected(page, playing)).toBeAttached()
+                    await expect(playButton(page, playing)).toBeDisabled()
+                    expect(await recordedSource(page, jf)).toBe(200)
+                } finally {
+                    await jf.api('DELETE', `/Items/${containerId}`)
+                }
+            })
+    }
 }
 
-test('stacked movie played alone, part 2 playing: the movie\'s group title and collection search stay', async ({ page, jf }) => {
-    test.fail(true, 'Known bug: PreviewData reports part 2 as a parentless Video, not as its Movie. The popup shows no title and '
-        + 'skips the search for containing collections.')
-    const stacked = await jf.itemId(partMovie)
-    const secondPart = await jf.additionalPart(stacked)
-    await page.goto('/web/')
-    await jf.clearSourceCollection(page, jf.provision.userId)
-    await jf.play(page, stacked)
-    await jf.next(page)
-    expect(await jf.nowPlaying(page)).toBe(secondPart)
+for (const withParts of [true, false]) {
+    test(`stacked movie played alone, part 2 playing, parts ${withParts ? 'listed' : 'not listed'}: the movie's own group and its playlists`,
+        async ({ page, jf, pluginConfig }) => {
+            await pluginConfig.set({ DisplayAdditionalVideoParts: withParts })
+            const stacked = await jf.itemId(partMovie)
+            const secondPart = await jf.additionalPart(stacked)
+            const { Id: playlistId } = await jf.api<{ Id: string }>('POST', '/Playlists', {
+                Name: 'Part Search Playlist', Ids: [stacked], UserId: jf.provision.userId, MediaType: 'Video',
+            })
+            try {
+                await page.goto('/web/')
+                await jf.clearSourceCollection(page, jf.provision.userId)
+                await jf.play(page, stacked)
+                await jf.next(page)
+                expect(await jf.nowPlaying(page)).toBe(secondPart)
 
-    await openPreview(page)
-    await expect(popupTitle(page)).toHaveText('Search Collections/Playlists')
-})
+                await openPreview(page)
+                await expect(popupTitle(page)).toHaveText('Search Collections/Playlists')
+                expect(await listedIds(page)).toEqual(withParts ? [stacked, secondPart] : [stacked])
+                await expect(isSelected(page, withParts ? secondPart : stacked)).toBeAttached()
+                await page.locator('#previewPopup .previewPopupTitle').click()
+                await expect(groupEntries(page).filter({ hasText: 'Part Search Playlist' }), 'playlist of the movie').toHaveCount(1)
+            } finally {
+                await jf.api('DELETE', `/Items/${playlistId}`)
+            }
+        })
+}
 
 test('back to the playlist page and Play again: the playlist again', async ({ page, jf }) => {
     await openDetails(page, jf.provision.playlistId)

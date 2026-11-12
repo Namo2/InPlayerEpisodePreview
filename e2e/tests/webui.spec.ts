@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test'
+import { type Locator, type Page } from '@playwright/test'
 import { Jellyfin, videoState } from '../lib/jellyfin'
 import { collectionMovie, homeVideo, longShowEpisode, testShowEpisode } from '../lib/media'
 import { expectPlaying, isSelected, listedIds, listEntries, logInThroughUi, openDetails, openPreview, popupTitle, thumbnail } from '../lib/player'
@@ -239,18 +239,23 @@ test.describe('source playlist gets cleared', () => {
         expect(await listedIds(page)).toEqual([member])
     })
 
+    // Not through the home page: that clears the source by itself.
+    async function movieCardOnLibraryPage(page: Page, jf: Jellyfin, server: string, movieId: string): Promise<Locator> {
+        const { Items } = await jf.api<{ Items: { Id: string, CollectionType?: string }[] }>('GET', `/UserViews?userId=${jf.provision.userId}`)
+        const movies = Items.find(v => v.CollectionType === 'movies')!
+        await page.goto(`/web/#/${server === '1010' ? 'movies.html' : 'movies'}?topParentId=${movies.Id}&collectionType=movies`)
+        const card = page.locator(`.card[data-id="${movieId}"]:visible`)
+        await expect(card).toBeVisible()
+        await page.waitForLoadState('networkidle')
+        await card.hover()
+        return card
+    }
+
     // The menu's entries sit outside the card and have no data-action. The plugin remembers the card that opened it.
     for (const opener of ['menu button', 'right-click'] as const) {
         test(`by starting a member from the card menu on a library page, opened by ${opener}`, async ({ page, jf, server }) => {
             const member = await jf.itemId(collectionMovie('C'))
-            const { Items } = await jf.api<{ Items: { Id: string, CollectionType?: string }[] }>('GET', `/UserViews?userId=${jf.provision.userId}`)
-            const movies = Items.find(v => v.CollectionType === 'movies')!
-            // Not through the home page: that clears the source by itself on 10.11 and 12.
-            await page.goto(`/web/#/${server === '1010' ? 'movies.html' : 'movies'}?topParentId=${movies.Id}&collectionType=movies`)
-            const card = page.locator(`.card[data-id="${member}"]:visible`)
-            await expect(card).toBeVisible()
-            await page.waitForLoadState('networkidle')
-            await card.hover()
+            const card = await movieCardOnLibraryPage(page, jf, server, member)
             if (opener === 'menu button')
                 await card.locator('[data-action="menu"]').first().click()
             else
@@ -264,25 +269,18 @@ test.describe('source playlist gets cleared', () => {
         })
     }
 
-    // 10.10's home route doesn't clear the source (pinned below). The click on the card does, on all servers.
-    test('by a play button on a home page card', async ({ page, jf }) => {
-        const clip = await jf.itemId(homeVideo)
-        await page.goto('/web/')
-        const card = page.locator(`.card[data-id="${clip}"]:visible`).first()
-        await expect(card).toBeVisible()
-        await page.waitForLoadState('networkidle')
-        await card.hover()
+    test('by a play button on a library page card', async ({ page, jf, server }) => {
+        const member = await jf.itemId(collectionMovie('C'))
+        const card = await movieCardOnLibraryPage(page, jf, server, member)
         await card.locator('.cardOverlayFab-primary').click()
         await expectPlaying(page)
 
         await openPreview(page)
-        await expect(popupTitle(page)).not.toHaveText('Plugin Test Playlist')
-        expect(await jf.names(await listedIds(page))).toEqual(['Clip 1', 'Clip 2'])
+        await expect(popupTitle(page)).toHaveText('Search Collections/Playlists')
+        expect(await listedIds(page)).toEqual([member])
     })
 
     test('by the home page', async ({ page, jf, server }) => {
-        test.fail(server === '1010', 'Known bug on 10.10: DASHBOARD_ROUTE_PATH is /home, the home route of 10.10 is /home.html. So the source stays.')
-
         const member = await jf.itemId(homeVideo)
         await page.goto(`/web/#/${server === '1010' ? 'home.html' : 'home'}`)
         await expect(page.locator('.homePage:visible')).toBeVisible()

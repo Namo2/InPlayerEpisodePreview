@@ -222,7 +222,8 @@ function onVideoRateChange(): void {
 
 // Tracks which BoxSet/Playlist details page (if any) was visited immediately before navigating into playback
 const DETAILS_ROUTE_PATH: string = '/details'
-const DASHBOARD_ROUTE_PATH: string = '/home'
+// 10.10 home route: home.html. 10.11+: home.
+const DASHBOARD_ROUTE_PATHS: string[] = ['/home', '/home.html']
 const collectionLikeItemTypes: Set<ItemType> = new Set([ItemType.BoxSet, ItemType.Playlist])
 let pendingSourceCollectionId: string = null
 const EMPTY_GUID = '00000000-0000-0000-0000-000000000000'
@@ -248,7 +249,7 @@ function captureSourceCollection(currentRoutePath: string): void {
     const [currentPath, currentQuery] = currentRoutePath.split('?')
     const previousPath = previousRoutePath?.split('?')[0]
 
-    if (currentPath === DASHBOARD_ROUTE_PATH) {
+    if (DASHBOARD_ROUTE_PATHS.includes(currentPath)) {
         pendingSourceCollectionId = null
         clearSourceCollection()
         return

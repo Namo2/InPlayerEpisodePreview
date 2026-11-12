@@ -340,7 +340,8 @@ public class InPlayerPreviewController : ControllerBase
         // GetItemPreviewData reports it as Playlist/BoxSet rather than e.g. Movie
         if (GetSourceCollection(user, deviceId) is { } source)
         {
-            if (source.LinkedChildren.Any(c => c.ItemId == itemId))
+            // A part is no member. Its stacked video is.
+            if (source.LinkedChildren.Any(c => c.ItemId == typeItem.Id))
                 return Ok(source is Playlist ? BaseItemKind.Playlist : BaseItemKind.BoxSet);
 
             SourceCollectionByDevice.TryRemove($"{userId}:{deviceId}", out _);
@@ -412,32 +413,26 @@ public class InPlayerPreviewController : ControllerBase
     /// </summary>
     private (ItemPreviewDataResult Preview, Func<IEnumerable<Guid>> GetPlayOrder) GetDefaultPreviewData(User user, string deviceId, BaseItem item)
     {
+        // A part gets the groups of its stacked video
+        var member = GetPartOwner(item) ?? item;
+
         if (GetSourceCollection(user, deviceId) is { } source)
         {
             var children = _folderPreviewService.GetCachedFolderChildren(source, user);
-            var memberIndex = children.FindIndex(c => c.Id == item.Id);
-
-            switch (memberIndex)
+            if (children.Any(c => c.Id == member.Id))
             {
-                case >= 0 when source is Playlist playlist:
-                {
-                    var stats = _folderPreviewService.GetWatchStats(children, user);
-                    var playlistGroup = new PreviewGroup(playlist.Id, playlist.Name, 0, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks);
-                    return (new ItemPreviewDataResult(BaseItemKind.Playlist, playlist.Name, [playlistGroup], playlist.Id, memberIndex), () => children.Select(c => c.Id));
-                }
-                case >= 0 when source is BoxSet boxSet:
-                {
-                    var stats = _folderPreviewService.GetWatchStats(children, user);
-                    var boxSetGroup = new PreviewGroup(boxSet.Id, boxSet.Name, 0, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks);
-                    return (new ItemPreviewDataResult(BaseItemKind.BoxSet, boxSet.Name, [boxSetGroup], boxSet.Id, memberIndex), () => children.Select(c => c.Id));
-                }
-                default:
-                    SourceCollectionByDevice.TryRemove($"{user.Id}:{deviceId}", out _);
-                    break;
+                var entries = _folderPreviewService.ExpandAdditionalParts(children, user);
+                var stats = _folderPreviewService.GetWatchStats(entries.Select(e => e.Item), user);
+                var sourceGroup = new PreviewGroup(source.Id, source.Name, 0, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks);
+                var sourceType = source is Playlist ? BaseItemKind.Playlist : BaseItemKind.BoxSet;
+                var (sourceIndex, sourceStandIn) = FindPlaying(entries, item, member);
+                return (new ItemPreviewDataResult(sourceType, source.Name, [sourceGroup], source.Id, sourceIndex, sourceStandIn), () => children.Select(c => c.Id));
             }
+
+            SourceCollectionByDevice.TryRemove($"{user.Id}:{deviceId}", out _);
         }
 
-        if (item is Episode episode)
+        if (member is Episode episode)
         {
             var seasonId = episode.SeasonId != Guid.Empty ? episode.SeasonId : episode.ParentId;
 
@@ -460,30 +455,31 @@ public class InPlayerPreviewController : ControllerBase
             List<Episode> episodesInSeason = _libraryManager.GetItemById(seasonId) is Folder seasonFolder
                 ? [.._folderPreviewService.GetCachedFolderChildren(seasonFolder, user).OfType<Episode>()]
                 : [];
-            var activeItemIndex = Math.Max(0, episodesInSeason.FindIndex(e => e.Id == episode.Id));
+            var (activeItemIndex, episodeStandIn) = FindPlaying(_folderPreviewService.ExpandAdditionalParts(episodesInSeason, user), item, member);
 
             // Clients queue episodes in series order. Specials can be placed within seasons.
-            return (new ItemPreviewDataResult(BaseItemKind.Episode, null, groups, seasonId, activeItemIndex),
+            return (new ItemPreviewDataResult(BaseItemKind.Episode, null, groups, seasonId, activeItemIndex, episodeStandIn),
                 () => _libraryManager.GetItemById(episode.SeriesId) is Series series
                     ? series.GetEpisodes(user, new DtoOptions(false), false).Select(e => e.Id)
                     : episodesInSeason.Select(e => e.Id));
         }
 
-        var itemDto = _dtoService.GetBaseItemDtos([item], PreviewDtoOptions, user)[0];
-        
-        if (itemDto.Type == BaseItemKind.Video && item.GetParent() is Folder parentFolder)
+        var itemDto = _dtoService.GetBaseItemDtos([member], PreviewDtoOptions, user)[0];
+
+        if (itemDto.Type == BaseItemKind.Video && member.GetParent() is Folder parentFolder)
         {
             var groups = _folderPreviewService.GetFolderGroups(parentFolder, user);
 
             var videosInFolder = _folderPreviewService.ExpandAdditionalParts(
                 _folderPreviewService.GetCachedFolderChildren(parentFolder, user).OfType<Video>().OrderBy(v => v.SortName), user);
-            var activeVideoIndex = Math.Max(0, videosInFolder.FindIndex(v => v.Item.Id == item.Id));
 
-            return (new ItemPreviewDataResult(BaseItemKind.Folder, null, groups, parentFolder.Id, activeVideoIndex), () => videosInFolder.Select(v => v.Item.Id));
+            var (folderIndex, folderStandIn) = FindPlaying(videosInFolder, item, member);
+            return (new ItemPreviewDataResult(BaseItemKind.Folder, null, groups, parentFolder.Id, folderIndex, folderStandIn),
+                () => videosInFolder.Select(v => v.Item.Id));
         }
 
-        if (_config.DisplayMovieFolderSiblings && item is Movie
-            && item.GetParent() is Folder movieFolder
+        if (_config.DisplayMovieFolderSiblings && member is Movie
+            && member.GetParent() is Folder movieFolder
             && movieFolder is not (AggregateFolder or CollectionFolder or UserRootFolder)
             && !movieFolder.IsTopParent)
         {
@@ -491,16 +487,52 @@ public class InPlayerPreviewController : ControllerBase
             if (videosInFolder.Count > 1)
             {
                 var expandedVideos = _folderPreviewService.ExpandAdditionalParts(videosInFolder, user);
-                var activeVideoIndex = Math.Max(0, expandedVideos.FindIndex(v => v.Item.Id == item.Id));
-                var folderStats = _folderPreviewService.GetVideoWatchStats(videosInFolder, user);
+                var folderStats = _folderPreviewService.GetWatchStats(expandedVideos.Select(v => v.Item), user);
                 var folderGroup = new PreviewGroup(movieFolder.Id, movieFolder.Name, 0, folderStats.PlayedItemCount, folderStats.TotalItemCount, folderStats.PlayedRuntimeTicks, folderStats.TotalRuntimeTicks);
-                return (new ItemPreviewDataResult(BaseItemKind.Movie, null, [folderGroup], movieFolder.Id, activeVideoIndex), () => expandedVideos.Select(v => v.Item.Id));
+                var (siblingIndex, siblingStandIn) = FindPlaying(expandedVideos, item, member);
+                return (new ItemPreviewDataResult(BaseItemKind.Movie, null, [folderGroup], movieFolder.Id, siblingIndex, siblingStandIn),
+                    () => expandedVideos.Select(v => v.Item.Id));
             }
         }
 
-        var itemStats = _folderPreviewService.GetWatchStats([item], user);
-        var itemGroup = new PreviewGroup(item.Id, null, 0, itemStats.PlayedItemCount, itemStats.TotalItemCount, itemStats.PlayedRuntimeTicks, itemStats.TotalRuntimeTicks);
-        return (new ItemPreviewDataResult(itemDto.Type, null, [itemGroup], item.Id, 0), () => [item.Id]);
+        var ownEntries = _folderPreviewService.ExpandAdditionalParts([member], user);
+        var itemStats = _folderPreviewService.GetWatchStats(ownEntries.Select(e => e.Item), user);
+        var itemGroup = new PreviewGroup(member.Id, null, 0, itemStats.PlayedItemCount, itemStats.TotalItemCount, itemStats.PlayedRuntimeTicks, itemStats.TotalRuntimeTicks);
+        var (ownIndex, ownStandIn) = FindPlaying(ownEntries, item, member);
+        return (new ItemPreviewDataResult(itemDto.Type, null, [itemGroup], member.Id, ownIndex, ownStandIn), () => [member.Id]);
+    }
+
+    /// <summary>
+    /// Position of the playing <paramref name="item"/> in a group's entries. An unlisted part gets the position of its stacked video,
+    /// which stands in for it. Not listed at all: the first position, no stand-in.
+    /// </summary>
+    private static (int Index, Guid? StandInItemId) FindPlaying(List<(BaseItem Item, Video? Owner)> entries, BaseItem item, BaseItem member)
+    {
+        var index = entries.FindIndex(e => e.Item.Id == item.Id);
+        if (index >= 0 || member.Id == item.Id)
+            return (Math.Max(0, index), null);
+
+        var memberIndex = entries.FindIndex(e => e.Item.Id == member.Id);
+        return memberIndex >= 0 ? (memberIndex, member.Id) : (0, null);
+    }
+
+    /// <summary>
+    /// DTOs of a group's entries. A part needs its stacked video as owner, e.g. for its image.
+    /// </summary>
+    private List<PreviewItemDto> GetEntryDtos(IReadOnlyCollection<(BaseItem Item, Video? Owner)> entries, User user)
+    {
+        List<BaseItem> plainItems = [..entries.Where(e => e.Owner is null).Select(e => e.Item)];
+        var plainDtos = plainItems.Count > 0 ? _dtoService.GetBaseItemDtos(plainItems, PreviewDtoOptions, user) : [];
+
+        List<PreviewItemDto> dtos = [];
+        var plainIndex = 0;
+        foreach (var (entryItem, owner) in entries)
+        {
+            var dto = owner is null ? plainDtos[plainIndex++] : _dtoService.GetBaseItemDto(entryItem, PreviewDtoOptions, user, owner);
+            dtos.Add(dto.ToPreviewItemDto());
+        }
+
+        return dtos;
     }
 
     /// <summary>
@@ -533,41 +565,22 @@ public class InPlayerPreviewController : ControllerBase
             return NotFound();
         }
 
-        if (groupItem is Season seasonGroup)
-        {
-            List<Episode> episodesInSeason = [.._folderPreviewService.GetCachedFolderChildren(seasonGroup, user).OfType<Episode>()];
-            List<Episode> page = [..episodesInSeason.Skip(startIndex).Take(limit)];
-
-            var episodeDtos = _dtoService.GetBaseItemDtos([..page], PreviewDtoOptions, user);
-            return Ok(new GroupItemsResult([..episodeDtos.Select(d => d.ToPreviewItemDto())], episodesInSeason.Count));
-        }
-
-        if (groupItem is Playlist or BoxSet)
-        {
-            var allChildren = _folderPreviewService.GetCachedFolderChildren((Folder)groupItem, user);
-            List<BaseItem> page = [..allChildren.Skip(startIndex).Take(limit)];
-            var pageDtos = _dtoService.GetBaseItemDtos(page, PreviewDtoOptions, user);
-            return Ok(new GroupItemsResult([..pageDtos.Select(d => d.ToPreviewItemDto())], allChildren.Count));
-        }
-
-        if (groupItem is Folder folderGroup)
-        {
-            var videosInFolder = _folderPreviewService.ExpandAdditionalParts(
-                _folderPreviewService.GetCachedFolderChildren(folderGroup, user).OfType<Video>().OrderBy(v => v.SortName), user);
-            var page = videosInFolder.Skip(startIndex).Take(limit);
-
-            // A part's DTO needs its own stack's primary video as "owner" (e.g. to inherit its image),
-            // so unlike other item kinds above this can't share one GetBaseItemDtos call for the whole page.
-            var videoDtos = page.Select(p => _dtoService.GetBaseItemDto(p.Item, PreviewDtoOptions, user, p.Owner));
-            return Ok(new GroupItemsResult([..videoDtos.Select(d => d.ToPreviewItemDto())], videosInFolder.Count));
-        }
-
-        if (startIndex > 0)
-            return Ok(new GroupItemsResult([], 1));
-
-        var itemDto = _dtoService.GetBaseItemDtos([groupItem], PreviewDtoOptions, user)[0];
-        return Ok(new GroupItemsResult([itemDto.ToPreviewItemDto()], 1));
+        var entries = _folderPreviewService.ExpandAdditionalParts(GetGroupChildren(groupItem, user), user);
+        List<(BaseItem Item, Video? Owner)> page = [..entries.Skip(startIndex).Take(limit)];
+        return Ok(new GroupItemsResult([..GetEntryDtos(page, user)], entries.Count));
     }
+
+    /// <summary>
+    /// Items a group lists, without additional parts: a season's episodes, a playlist's or collection's children,
+    /// a folder's videos, or else the item itself (a movie's own group).
+    /// </summary>
+    private List<BaseItem> GetGroupChildren(BaseItem groupItem, User user) => groupItem switch
+    {
+        Season season => [.._folderPreviewService.GetCachedFolderChildren(season, user).OfType<Episode>()],
+        Playlist or BoxSet => _folderPreviewService.GetCachedFolderChildren((Folder)groupItem, user),
+        Folder folder => [.._folderPreviewService.GetCachedFolderChildren(folder, user).OfType<Video>().OrderBy(v => v.SortName)],
+        _ => [groupItem]
+    };
 
     /// <summary>
     /// Returns the watched count for a single group
@@ -597,17 +610,7 @@ public class InPlayerPreviewController : ControllerBase
             return NotFound();
         }
 
-        List<BaseItem> children = groupItem switch
-        {
-            Season season => [.._folderPreviewService.GetCachedFolderChildren(season, user).OfType<Episode>()],
-            Playlist or BoxSet => _folderPreviewService.GetCachedFolderChildren((Folder)groupItem, user),
-            Folder folder => [.._folderPreviewService.GetCachedFolderChildren(folder, user).OfType<Video>()],
-            _ => [groupItem]
-        };
-
-        var stats = groupItem is Folder and not (Season or Playlist or BoxSet)
-            ? _folderPreviewService.GetVideoWatchStats(children.OfType<Video>(), user)
-            : _folderPreviewService.GetWatchStats(children, user);
+        var stats = _folderPreviewService.GetListedWatchStats(GetGroupChildren(groupItem, user), user);
         return Ok(new WatchedCountResult(stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks));
     }
 
@@ -633,7 +636,8 @@ public class InPlayerPreviewController : ControllerBase
             return NotFound();
         }
 
-        return Ok(_folderPreviewService.GetContainingCollectionGroups(item, user));
+        // A part is no member. Its stacked video is.
+        return Ok(_folderPreviewService.GetContainingCollectionGroups(GetPartOwner(item) ?? item, user));
     }
 
     /// <summary>

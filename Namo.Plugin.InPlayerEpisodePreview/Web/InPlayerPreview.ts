@@ -421,7 +421,8 @@ function viewShowEventHandler(): void {
         }
 
         const loadItemPreviewData = async (itemId: string): Promise<{
-            itemType: string, containerName: string | null, groups: Group[], activeGroupId: string, activeItemIndex: number
+            itemType: string, containerName: string | null, groups: Group[], activeGroupId: string, activeItemIndex: number,
+            standIn?: { itemId: string, forItemId: string }
         }> => {
             const userId = ApiClient.getCurrentUserId()
             const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.ITEM_PREVIEW_DATA}`
@@ -444,7 +445,8 @@ function viewShowEventHandler(): void {
                     totalRuntimeTicks: g.TotalRuntimeTicks
                 })),
                 activeGroupId: raw.ActiveGroupId,
-                activeItemIndex: raw.ActiveItemIndex
+                activeItemIndex: raw.ActiveItemIndex,
+                standIn: raw.StandInItemId ? { itemId: raw.StandInItemId, forItemId: itemId } : undefined
             }
         }
 
@@ -486,12 +488,12 @@ function viewShowEventHandler(): void {
                 // Popup open for another item renders from the stored groups. Its next open loads the new item's groups.
                 if (document.getElementById('previewPopup') && popupItemId !== itemId) return
 
-                const { itemType, containerName, groups, activeGroupId, activeItemIndex } = await loadItemPreviewData(itemId)
+                const { itemType, containerName, groups, activeGroupId, activeItemIndex, standIn } = await loadItemPreviewData(itemId)
                 programDataStore.groups = groups
                 programDataStore.markGroupsFetched()
                 programDataStore.type = ItemType[itemType as keyof typeof ItemType]
                 programDataStore.boxSetName = containerName ?? ''
-                programDataStore.setPlayingEntry(activeGroupId, activeItemIndex)
+                programDataStore.setPlayingEntry(activeGroupId, activeItemIndex, standIn)
 
                 const PAGE_SIZE = programDataStore.pluginSettings.EpisodePageSize
                 const pageOfActiveEpisode = Math.floor(activeItemIndex / PAGE_SIZE)
@@ -589,13 +591,13 @@ function viewShowEventHandler(): void {
                 contentDiv.innerHTML = `<div class="previewScrollSpinner">${spinnerHtml()}</div>`
                 activateSpinner(contentDiv)
 
-                const { itemType, containerName, groups, activeGroupId: fetchedActiveGroupId, activeItemIndex } = await loadItemPreviewData(itemId)
+                const { itemType, containerName, groups, activeGroupId: fetchedActiveGroupId, activeItemIndex, standIn } = await loadItemPreviewData(itemId)
                 programDataStore.groups = groups
                 programDataStore.markGroupsFetched()
                 programDataStore.type = ItemType[itemType as keyof typeof ItemType]
                 programDataStore.boxSetName = containerName ?? ''
                 activeGroupId = fetchedActiveGroupId
-                programDataStore.setPlayingEntry(activeGroupId, activeItemIndex)
+                programDataStore.setPlayingEntry(activeGroupId, activeItemIndex, standIn)
 
                 // Load a 3-page window (page of the active episode, plus one page before and after)
                 const PAGE_SIZE = programDataStore.pluginSettings.EpisodePageSize
@@ -619,7 +621,8 @@ function viewShowEventHandler(): void {
             const isSourcedFromCollection = programDataStore.type === ItemType.Playlist || programDataStore.type === ItemType.BoxSet
             
             if (isStandaloneMovie && programDataStore.pluginSettings.SearchContainingCollections) {
-                programDataStore.groups = programDataStore.groups.map((g, i) => i === 0 && g.groupId === itemId ? { ...g, groupName: SEARCH_COLLECTIONS_GROUP_NAME } : g)
+                // Movie's own group has no name. Its id is the movie's, also while one of its parts plays.
+                programDataStore.groups = programDataStore.groups.map((g, i) => i === 0 && !g.groupName ? { ...g, groupName: SEARCH_COLLECTIONS_GROUP_NAME } : g)
             }
             
             const isSearchingCollections = (isStandaloneMovie || isSourcedFromCollection) && programDataStore.pluginSettings.SearchContainingCollections && programDataStore.groups.length === 1

@@ -22,7 +22,8 @@ export class ProgramDataStore {
     
     public finishedOnServerItemId: string | null = null
     // Position of the playing entry in its group. An item can be listed twice.
-    private _playingEntry: { groupId: string, position: number } | null = null
+    // standIn: listed item that counts as playing for an unlisted one, e.g. the stacked video while its part plays
+    private _playingEntry: { groupId: string, position: number, standIn?: { itemId: string, forItemId: string } } | null = null
 
     constructor() {
         this._programData = {
@@ -183,14 +184,14 @@ export class ProgramDataStore {
         return index >= 0 ? (group.loadedStartIndex ?? 0) + index : undefined
     }
 
-    public setPlayingEntry(groupId: string, position: number): void {
-        this._playingEntry = { groupId, position }
+    public setPlayingEntry(groupId: string, position: number, standIn?: { itemId: string, forItemId: string }): void {
+        this._playingEntry = { groupId, position, standIn }
     }
 
     // Next or previous entry plays the new item. Otherwise the position is unknown.
     public followPlayingItem(itemId: string): void {
         const entry = this._playingEntry
-        if (!entry || this.itemIdAt(entry.groupId, entry.position) === itemId) return
+        if (!entry || entry.standIn?.forItemId === itemId || this.itemIdAt(entry.groupId, entry.position) === itemId) return
 
         const neighbour = [entry.position + 1, entry.position - 1].find(position => this.itemIdAt(entry.groupId, position) === itemId)
         this._playingEntry = neighbour === undefined ? null : { groupId: entry.groupId, position: neighbour }
@@ -198,9 +199,13 @@ export class ProgramDataStore {
 
     // Only one copy of the playing item counts as playing. Unknown position: its first copy in the group.
     public isPlayingEntry(groupId: string, position: number, itemId: string): boolean {
-        if (itemId !== this.activeMediaSourceId) return false
-
         const entry = this._playingEntry
+        if (itemId !== this.activeMediaSourceId) {
+            const standIn = entry?.standIn
+            return standIn?.itemId === itemId && standIn.forItemId === this.activeMediaSourceId
+                && entry.groupId === groupId && entry.position === position
+        }
+
         if (entry?.groupId === groupId && this.itemIdAt(groupId, entry.position) === itemId)
             return entry.position === position
 

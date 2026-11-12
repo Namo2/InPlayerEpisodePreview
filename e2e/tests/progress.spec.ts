@@ -216,9 +216,10 @@ test('past MaxResumePct, then next entry: previous entry has no bar, play button
     await page.goto('/web/')
     await jf.play(page, first)
     // jellyfin-web reports its last known position on stop. A seek while paused doesn't update that, so it plays for a moment.
+    // Not playing alone: the stop right after the unpause can still carry the position before the seek.
     await jf.seek(page, 55)
     await jf.command(page, 'Unpause')
-    await expect.poll(async () => (await videoState(page)).paused, { message: 'video playing' }).toBe(false)
+    await expect.poll(async () => (await videoState(page)).time, { message: 'plays past 56 s' }).toBeGreaterThan(56)
     await jf.next(page)
     await openPreview(page)
 

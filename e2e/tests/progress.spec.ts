@@ -228,6 +228,36 @@ test('past MaxResumePct, then next entry: previous entry has no bar, play button
     await expectStartedFromTheBeginning(page, jf, first)
 })
 
+// Below MinResumePct (5 %, 3 s here) the server saves position 0 on stop. jellyfin-web reports the stop before it asks for the
+// next entry (onPlaybackChanging). A slow next entry makes the stop message arrive while the previous entry still counts as playing.
+test('below MinResumePct, then a slow next entry: previous entry has no bar', async ({ page, jf }) => {
+    test.fail(true, 'Known bug: the stop message comes while the entry still counts as playing. The plugin keeps the live position for '
+        + 'it, and only a finished entry gets its position cleared on leaving (finishedOnServerItemId).')
+    const [first, second] = await Promise.all([longShowEpisode(18), longShowEpisode(19)].map(p => jf.itemId(p)))
+    await jf.setPlayed(first, false)
+    await jf.setPlayed(second, false)
+
+    await page.goto('/web/')
+    await jf.play(page, first)
+    // play() pauses at 1 to 2 s. seek() waits only for a target more than 1 s away. The plugin stores a position once per
+    // whole second, and the first one can come before it loaded the groups.
+    await jf.seek(page, 0)
+    await jf.seek(page, 2)
+    await openPreview(page)
+    await expect(progressBar(page, first), 'live bar before the next entry').toHaveCount(1)
+    await page.mouse.click(10, 10)
+    await expect(page.locator('#previewPopup')).toHaveCount(0)
+    await page.route(new RegExp(`/Items/${second}/PlaybackInfo`), async route => {
+        await new Promise(resolve => setTimeout(resolve, 3000))
+        await route.continue()
+    })
+    await jf.next(page)
+    await openPreview(page)
+
+    expect((await jf.userData(first)).PlaybackPositionTicks).toBe(0)
+    await expect(progressBar(page, first)).toHaveCount(0)
+})
+
 test.describe('watched count before the popup was opened', () => {
     test.beforeEach(async ({ pluginConfig }) => {
         await pluginConfig.set({ WatchCountDisplayMode: 0, ShowWatchedCount: true })

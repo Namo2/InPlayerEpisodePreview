@@ -2,6 +2,7 @@ import { type Page } from '@playwright/test'
 import { authFile, type Jellyfin, type UserClient, videoState } from '../lib/jellyfin'
 import { collectionMovie, flatShowEpisode, homeVideo, longShowEpisode, partMovie, sharedMovie, testShowEpisode, versionMovie } from '../lib/media'
 import { expectNoPreviewButton, expectNoScriptRan, expectPlaying, groupEntries, isSelected, listedIds, logInThroughUi, openDetails, openPreview, playButton, popupTitle, scriptName, thumbnail } from '../lib/player'
+import { requestsAnswered } from '../lib/requests'
 import { expect, test } from '../lib/test'
 
 // Three users: dev (admin), viewer (all libraries), restricted (only Movies). Password = name.
@@ -211,7 +212,9 @@ test.describe('user switch', () => {
         await jf.command(page, 'Stop')
         await page.waitForURL(url => !url.href.includes('/video'))
         // A person logs out from a page that has loaded. The plugin's requests for this route could race the logout otherwise.
-        await page.waitForLoadState('networkidle')
+        // Not networkidle: the page reached it at its first load, the wait returns at once.
+        await expect(page.locator('.homePage:visible')).toBeVisible()
+        await requestsAnswered(page)
         // A reload would clear what the plugin remembers in this tab, and this test would prove nothing.
         await page.evaluate(() => { (window as any).__sameTab = true })
         await page.evaluate(() => (window as any).Dashboard.logout())

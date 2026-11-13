@@ -11,6 +11,16 @@ export interface PluginConfig {
     set(patch: Record<string, unknown>): Promise<void>
 }
 
+export interface ServerConfig {
+    /** Merges into the server configuration. The fixture restores the original after the test. */
+    set(patch: Record<string, unknown>): Promise<void>
+}
+
+export interface ItemMetadata {
+    /** Merges into the item's metadata, like jellyfin-web's metadata editor. The fixture restores the original after the test. */
+    set(itemId: string, patch: Record<string, unknown>): Promise<void>
+}
+
 export interface PlayQueue {
     /** Turns the "Play Queue" group on in the frontend. The server sends DisablePlayQueue: true, no plugin option. Call before page.goto. */
     enable(): Promise<void>
@@ -26,6 +36,8 @@ export const test = base.extend<{
      */
     allowedPluginErrors: RegExp[]
     pluginConfig: PluginConfig
+    serverConfig: ServerConfig
+    itemMetadata: ItemMetadata
     playQueue: PlayQueue
     asUser: (user: TestUser) => Promise<UserClient>
 }, { provision: Provision }>({
@@ -78,6 +90,29 @@ export const test = base.extend<{
             },
         })
         if (changed) await jf.api('POST', path, original)
+    },
+    serverConfig: async ({ jf }, use) => {
+        const path = '/System/Configuration'
+        const original = await jf.api<Record<string, unknown>>('GET', path)
+        let changed = false
+        await use({
+            set: async patch => {
+                changed = true
+                await jf.api('POST', path, { ...original, ...patch })
+            },
+        })
+        if (changed) await jf.api('POST', path, original)
+    },
+    itemMetadata: async ({ jf }, use) => {
+        const originals = new Map<string, Record<string, unknown>>()
+        await use({
+            set: async (itemId, patch) => {
+                const current = await jf.api<Record<string, unknown>>('GET', `/Items/${itemId}?userId=${jf.provision.userId}`)
+                if (!originals.has(itemId)) originals.set(itemId, current)
+                await jf.api('POST', `/Items/${itemId}`, { ...current, ...patch })
+            },
+        })
+        for (const [itemId, original] of originals) await jf.api('POST', `/Items/${itemId}`, original)
     },
     playQueue: async ({ page }, use) => use({
         enable: async () => {

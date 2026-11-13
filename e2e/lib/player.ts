@@ -120,6 +120,20 @@ export async function scrollList(page: Page, to: 'end' | 'start'): Promise<void>
     }, to)
 }
 
+export interface ServerMessage {
+    MessageType: string
+    Data?: any
+}
+
+/** Collects the messages the server sends over the page's websocket. Call before page.goto: only sockets opened afterwards count. */
+export function serverMessages(page: Page): ServerMessage[] {
+    const messages: ServerMessage[] = []
+    page.on('websocket', socket => socket.on('framereceived', ({ payload }) => {
+        if (typeof payload === 'string') messages.push(JSON.parse(payload))
+    }))
+    return messages
+}
+
 /** Holds matching requests until the returned function gets called. */
 export async function holdRequests(page: Page, url: RegExp | ((url: URL) => boolean)): Promise<() => void> {
     let release = (): void => {}

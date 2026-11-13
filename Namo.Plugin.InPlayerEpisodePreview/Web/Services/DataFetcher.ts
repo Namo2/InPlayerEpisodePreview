@@ -144,12 +144,17 @@ export class DataFetcher {
     constructor(private programDataStore: ProgramDataStore) {
         // jellyfin-web 12 no longer fires 'message'. Only 12 has subscribe.
         if (ApiClient.subscribe)
-            ApiClient.subscribe(['UserDataChanged'], (message: WebSocketMessage): void => this.onMessage(message))
+            ApiClient.subscribe(['UserDataChanged', 'LibraryChanged'], (message: WebSocketMessage): void => this.onMessage(message))
         else
             Events.on(ApiClient, 'message', (_event, message: WebSocketMessage): void => this.onMessage(message))
     }
 
     private onMessage(message: WebSocketMessage): void {
+        if (message.MessageType === 'LibraryChanged') {
+            this.programDataStore.invalidateGroupsCache()
+            return
+        }
+
         if (message.MessageType !== 'UserDataChanged') return
         if (message.Data.UserId !== ApiClient.getCurrentUserId()) return
 

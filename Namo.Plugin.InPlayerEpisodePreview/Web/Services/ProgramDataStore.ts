@@ -20,7 +20,7 @@ export class ProgramDataStore {
     private _groupsCachedAt: number | null = null
     private _groupsUserId: string | null = null
     
-    public finishedOnServerItemId: string | null = null
+    public playingItemStopped: boolean = false
     // Position of the playing entry in its group. An item can be listed twice.
     // standIn: listed item that counts as playing for an unlisted one, e.g. the stacked video while its part plays
     private _playingEntry: { groupId: string, position: number, standIn?: { itemId: string, forItemId: string } } | null = null

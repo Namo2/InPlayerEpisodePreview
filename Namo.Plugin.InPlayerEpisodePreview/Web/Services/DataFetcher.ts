@@ -84,10 +84,10 @@ function updateSavedPositionDom(programDataStore: ProgramDataStore, item: Previe
     }
 }
 
-// Video element owns the position of the playing item
+// Video element owns the position of the playing item. A stopped item takes the server's position from its stop report.
 function isItemPlaying(programDataStore: ProgramDataStore, itemId: string): boolean {
     const videoElement = document.querySelector<HTMLVideoElement>('video.htmlvideoplayer')
-    return itemId === programDataStore.activeMediaSourceId && !!videoElement && !videoElement.ended
+    return itemId === programDataStore.activeMediaSourceId && !programDataStore.playingItemStopped && !!videoElement && !videoElement.ended
 }
 
 function playedRuntimeContribution(item: PreviewItem, played: boolean, playbackPositionTicks: number): number {
@@ -140,21 +140,6 @@ export function togglePlayedStateLocally(programDataStore: ProgramDataStore, ite
     adjustWatchedCount(programDataStore, item, wasPlayed, isPlayed, oldPlaybackPositionTicks, newPlaybackPositionTicks)
 }
 
-// A stop report can arrive before the video moves on. The kept position would stay, nothing else clears it.
-export function onPlayingItemLeft(programDataStore: ProgramDataStore, itemId: string): void {
-    const wasFinished = programDataStore.finishedOnServerItemId === itemId
-    programDataStore.finishedOnServerItemId = null
-    if (!wasFinished) return
-
-    const item: PreviewItem = programDataStore.getItemById(itemId)
-    if (!item) return
-
-    const updatedItem: PreviewItem = { ...item, UserData: { ...item.UserData, PlaybackPositionTicks: 0, PlayedPercentage: 0 } }
-    programDataStore.updateItem(updatedItem)
-    updateSavedPositionDom(programDataStore, updatedItem)
-    adjustWatchedCount(programDataStore, item, item.UserData.Played, item.UserData.Played, item.UserData.PlaybackPositionTicks, 0)
-}
-
 export class DataFetcher {
     constructor(private programDataStore: ProgramDataStore) {
         // jellyfin-web 12 no longer fires 'message'. Only 12 has subscribe.
@@ -190,9 +175,7 @@ export class DataFetcher {
             }
             this.programDataStore.updateItem(updatedItem)
 
-            if (isPlaying)
-                this.programDataStore.finishedOnServerItemId = userData.Played && !userData.PlaybackPositionTicks ? userData.ItemId : null
-            else
+            if (!isPlaying)
                 updateSavedPositionDom(this.programDataStore, updatedItem)
 
             updateBlurDom(this.programDataStore, userData.ItemId, userData.Played)

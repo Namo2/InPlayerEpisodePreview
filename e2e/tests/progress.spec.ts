@@ -228,8 +228,6 @@ test('past MaxResumePct, then next entry: previous entry has no bar, play button
 // Below MinResumePct (5 %, 3 s here) the server saves position 0 on stop. jellyfin-web reports the stop before it asks for the
 // next entry (onPlaybackChanging). A slow next entry makes the stop message arrive while the previous entry still counts as playing.
 test('below MinResumePct, then a slow next entry: previous entry has no bar', async ({ page, jf }) => {
-    test.fail(true, 'Known bug: the stop message comes while the entry still counts as playing. The plugin keeps the live position for '
-        + 'it, and only a finished entry gets its position cleared on leaving (finishedOnServerItemId).')
     const [first, second] = await Promise.all([longShowEpisode(18), longShowEpisode(19)].map(p => jf.itemId(p)))
     await jf.setPlayed(first, false)
     await jf.setPlayed(second, false)

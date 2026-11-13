@@ -5,7 +5,7 @@ import {DialogContainerTemplate} from "./Components/DialogContainerTemplate";
 import {PlaybackHandler} from "./Services/PlaybackHandler";
 import {ListElementFactory} from "./ListElementFactory";
 import {PopupTitleTemplate} from "./Components/PopupTitleTemplate";
-import {adjustWatchedCount, DataFetcher, cycleWatchedCountMode, onPlayingItemLeft, updateEntryBlurDom, updateEntryProgressDom} from "./Services/DataFetcher";
+import {adjustWatchedCount, DataFetcher, cycleWatchedCountMode, updateEntryBlurDom, updateEntryProgressDom} from "./Services/DataFetcher";
 import {ItemType} from "./Models/ItemType";
 import {PluginSettings} from "./Models/PluginSettings";
 import {ServerSettings} from "./Models/ServerSettings";
@@ -134,6 +134,7 @@ let itemSwitchObserver: MutationObserver | null = null
 
 function onVideoEmptied(): void {
     lastTrackedPositionSecond = -1
+    programDataStore.playingItemStopped = true
     itemSwitchObserver?.disconnect()
     pendingItemSwitchButton = getActiveRatingButton()
     if (!pendingItemSwitchButton) return
@@ -154,7 +155,6 @@ function setPlayingItem(itemId: string): void {
 
     programDataStore.activeMediaSourceId = itemId
     programDataStore.followPlayingItem(itemId)
-    onPlayingItemLeft(programDataStore, previousItemId)
     listElementFactory.onPlayingItemChanged()
 }
 
@@ -174,6 +174,7 @@ function onVideoTimeUpdate(this: HTMLVideoElement): void {
     if (!itemId) return
 
     setPlayingItem(itemId)
+    programDataStore.playingItemStopped = false
 
     const item = programDataStore.getItemById(itemId)
     if (!item || !item.RunTimeTicks) return

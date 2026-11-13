@@ -14,8 +14,9 @@ import {ItemVersion} from "../Models/PreviewData/ItemVersion"
 import {escapeHtml, sanitizeHtml} from "../Services/Html"
 import {entryKey} from "./ListEntries"
 
-// Shows/hides the "start playback" overlay of a rendered list entry
+// Marks a rendered list entry as playing: highlight
 export const setEntryPlaying = (entry: Element, isPlaying: boolean): void => {
+    entry.classList.toggle('previewItemEntry-playing', isPlaying)
     entry.querySelector('.previewCardOverlay')?.classList.toggle('hide', isPlaying)
     entry.querySelector('.previewPlayButton')?.toggleAttribute('disabled', isPlaying)
 }
@@ -200,7 +201,7 @@ export class ListElementTemplate extends BaseTemplate {
         // language=HTML
         return `
             <div id="${this.getElementId()}"
-                 class="listItem listItem-button actionSheetMenuItem emby-button previewListItem previewItemEntry${useSideBySideLayout ? ' previewListItem-sideBySide' : ''}"
+                 class="listItem listItem-button actionSheetMenuItem emby-button previewListItem previewItemEntry${useSideBySideLayout ? ' previewListItem-sideBySide' : ''}${this.isPlaying ? ' previewItemEntry-playing' : ''}"
                  is="emby-button"
                  data-id="${this.item.Id}">
                 ${useSideBySideLayout ? '' : titleRow}

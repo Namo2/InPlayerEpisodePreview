@@ -21,6 +21,10 @@
 .previewListItem-sideBySide .previewListItemContent .itemMiscInfo.previewItemDetails {
     margin-left: 0.5em !important;
 }
+/* Jellyfin v12 themes set the accent as a variable. The 10.x themes use #00a4dc */
+.previewItemEntry.previewItemEntry-playing {
+    background-color: rgba(var(--jf-palette-primary-mainChannel, 0 164 220) / 0.12);
+}
 .previewPopup {
     animation: 140ms ease-out 0s 1 normal both running scaleup;
     position: fixed;

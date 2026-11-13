@@ -90,6 +90,9 @@ export const isSelected = (page: Page, itemId: string): Locator => page.locator(
 /** ▶ in the entry's title row. Disabled on the playing entry. */
 export const playButton = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewPlayButton`)
 
+/** Entries highlighted as playing. */
+export const playingEntries = (page: Page): Locator => page.locator('#popupContentContainer .previewItemEntry.previewItemEntry-playing')
+
 export const progressBar = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .itemProgressBarForeground`)
 
 export const description = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewItemDescription`)

@@ -1,5 +1,5 @@
 import { flatShowEpisode, longShowEpisode } from '../lib/media'
-import { isSelected, listEntries, openPreview, scrollList } from '../lib/player'
+import { isSelected, listEntries, openPreview, playingEntries, scrollList } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 const SideBySide = 1
@@ -29,6 +29,8 @@ test('ExpandAllItems off (default): only the clicked entry is open, layout setti
     await expect(isSelected(page, other)).toBeAttached()
     await expect(isSelected(page, playing)).toHaveCount(0)
     await expect(page.locator(expanded)).toHaveCount(1)
+    // Collapsed, the playing entry keeps its highlight
+    await expect(playingEntries(page)).toHaveAttribute('data-id', playing)
 })
 
 test('ExpandAllItems, side by side: all open, title beside the image, playing entry selected', async ({ page, jf, pluginConfig }, testInfo) => {
@@ -44,6 +46,8 @@ test('ExpandAllItems, side by side: all open, title beside the image, playing en
     await expect(page.locator(sideBySide)).toHaveCount(4)
     await expect(page.locator(titleInColumn)).toHaveCount(4)
     await expect(isSelected(page, playing)).toBeAttached()
+    await expect(playingEntries(page)).toHaveAttribute('data-id', playing)
+    await expect(playingEntries(page)).toHaveCSS('background-color', /^rgba\(\d+, \d+, \d+, 0\.12\)$/)
     await page.screenshot({ path: testInfo.outputPath('side-by-side.png') })
 
     // Nothing left to toggle. A click must not move the selection or collapse anything.
@@ -113,6 +117,7 @@ test('ExpandAllItems, popup kept open: the start overlay follows the playing ent
     await expect(page.locator('#popupFocusContainer')).toBeVisible()
     await expect(page.locator(`.previewItemEntry[data-id="${other}"] .previewCardOverlay`)).toHaveClass(/\bhide\b/)
     await expect(page.locator(`.previewItemEntry[data-id="${playing}"] .previewCardOverlay`)).not.toHaveClass(/\bhide\b/)
+    await expect(playingEntries(page)).toHaveAttribute('data-id', other)
 })
 
 test('ExpandAllItems: "Show more" on a long description, the entry stays open (mock)', async ({ page, jf, pluginConfig }) => {

@@ -289,10 +289,25 @@ export class Jellyfin {
         await this.api('POST', `/Sessions/${Id}/Playing/${command}${query}`)
     }
 
-    /** Seeks on the browser's session and waits until the video is there. A paused video stays paused. */
+    /**
+     * Seeks on the browser's session and waits until the video finished the seek. A paused video stays paused.
+     * currentTime has the target from the seek's start. jellyfin-web reports the time of the last timeupdate, and a seek fires one
+     * only once finished. A stop before that reports the time before the seek.
+     */
     async seek(page: Page, seconds: number): Promise<void> {
+        const seekedCount = (): Promise<number> => page.evaluate(() => {
+            const video = document.querySelector('video.htmlvideoplayer') as (HTMLVideoElement & { seekedCount?: number }) | null
+            if (!video) return 0
+            if (video.seekedCount === undefined) {
+                video.seekedCount = 0
+                video.addEventListener('seeked', () => { video.seekedCount!++ })
+            }
+            return video.seekedCount
+        })
+        const before = await seekedCount()
         await this.command(page, 'Seek', `?seekPositionTicks=${seconds * ticksPerSecond}`)
-        await expect.poll(async () => Math.abs((await videoState(page)).time - seconds), { message: `seeked to ${seconds} s` }).toBeLessThan(1)
+        await expect.poll(async () => await seekedCount() > before && Math.abs((await videoState(page)).time - seconds) < 1,
+            { message: `seeked to ${seconds} s` }).toBe(true)
     }
 
     private async whilePlaying(page: Page, pause: boolean): Promise<void> {

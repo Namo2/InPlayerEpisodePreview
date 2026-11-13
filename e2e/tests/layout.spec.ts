@@ -1,5 +1,5 @@
 import { flatShowEpisode, longShowEpisode } from '../lib/media'
-import { isSelected, listEntries, openPreview, playingEntries, scrollList } from '../lib/player'
+import { isSelected, letLateAnswerArrive, listEntries, openPreview, playingEntries, scrollList } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 const SideBySide = 1
@@ -99,6 +99,24 @@ test('ExpandAllItems: long season still loads the next page on scroll', async ({
     await expect(listEntries(page)).toHaveCount(25)
     await expect(page.locator(collapsed)).toHaveCount(0)
 })
+
+// Episode 21: the first window holds 11–25, the earlier page loads right after the open. The list corrects scrollTop for it.
+// Browser scroll anchoring corrected it a second time: the list ended at its bottom, episode 21 above the view.
+// Episode 25 can't show this, the list stops at its bottom anyway.
+for (const [layoutName, layout] of [['side by side', SideBySide], ['default layout', DefaultLayout]] as const) {
+    test(`ExpandAllItems, ${layoutName}: playing entry in the middle of a long season stays in view after the earlier page loads`, async ({ page, jf, pluginConfig }) => {
+        await pluginConfig.set({ ExpandAllItems: true, ExpandedItemLayout: layout })
+        const playing = await jf.itemId(longShowEpisode(21))
+        await page.goto('/web/')
+        await jf.play(page, playing)
+        await openPreview(page)
+
+        await expect(listEntries(page)).toHaveCount(25)
+        // The correction comes right after the last prepended entry
+        await letLateAnswerArrive(page)
+        await expect(isSelected(page, playing)).toBeInViewport()
+    })
+}
 
 test('ExpandAllItems, popup kept open: the start overlay follows the playing entry', async ({ page, jf, pluginConfig }) => {
     await pluginConfig.set({ ExpandAllItems: true, AutoClosePreview: false })

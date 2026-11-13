@@ -31,25 +31,31 @@ public class FolderPreviewService
         _libraryManager = libraryManager;
         _userDataManager = userDataManager;
         _userDataManager.UserDataSaved += OnUserDataSaved;
-        _libraryManager.ItemAdded += OnCollectionChanged;
-        _libraryManager.ItemUpdated += OnCollectionChanged;
-        _libraryManager.ItemRemoved += OnCollectionChanged;
+        _libraryManager.ItemAdded += OnLibraryItemChanged;
+        _libraryManager.ItemUpdated += OnLibraryItemChanged;
+        _libraryManager.ItemRemoved += OnLibraryItemChanged;
     }
 
     /// <summary>
-    /// Drops the cached collection lists and the changed collection's children, so that new, edited and deleted BoxSets/Playlists show up
+    /// Drops the cached lists the changed item can be in, so that new, edited and deleted items show up
     /// </summary>
-    private void OnCollectionChanged(object? sender, ItemChangeEventArgs e)
+    private void OnLibraryItemChanged(object? sender, ItemChangeEventArgs e)
     {
-        if (e.Item is not (BoxSet or Playlist))
-            return;
-        
-        _collectionsCache.Clear();
-        foreach (var key in _folderChildrenCache.Keys)
+        if (e.Item is BoxSet or Playlist)
         {
-            if (key.FolderId == e.Item.Id)
-                _folderChildrenCache.TryRemove(key, out _);
+            _collectionsCache.Clear();
+            foreach (var key in _folderChildrenCache.Keys)
+            {
+                if (key.FolderId == e.Item.Id)
+                    _folderChildrenCache.TryRemove(key, out _);
+            }
+
+            return;
         }
+
+        // A season lists episodes of other seasons too, e.g. specials. A video can be in any collection or playlist.
+        if (e.Item is Video or Folder)
+            _folderChildrenCache.Clear();
     }
 
     /// <summary>

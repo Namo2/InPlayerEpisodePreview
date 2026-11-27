@@ -234,35 +234,7 @@ export class ListElementFactory {
             const group = new GroupListElementTemplate(parentDiv, i, groups[i], groups[i].indexNumber === currentGroupIndex, this.programDataStore.pluginSettings.ShowWatchedCount, this.programDataStore.pluginSettings.WatchCountDisplayMode)
             group.render(async (e: MouseEvent): Promise<void> => {
                 e.stopPropagation()
-
-                this.programDataStore.activeGroupId = groups[i].groupId
-                titleContainer.setText(groups[i].groupName)
-                if (this.programDataStore.pluginSettings.ShowWatchedCount) {
-                    titleContainer.setWatchedCount(groups[i])
-                    if (groups[i].playedItemCount === UNKNOWN_WATCHED_COUNT) {
-                        this.ensureGroupWatchedCount(groups[i])
-                            .then(updated => titleContainer.setWatchedCount(updated))
-                            .catch((ex: unknown) => this.logger.error(`Couldn't load watched count for group ${groups[i].groupId}`, ex))
-                    }
-                }
-                titleContainer.setVisible(true)
-
-                parentDiv.innerHTML = ''
-                const viewToken = this.programDataStore.beginNewView()
-
-                const cached = !this.programDataStore.isGroupsCacheExpired
-                    ? this.programDataStore.groups.find(g => g.groupId === groups[i].groupId)
-                    : undefined
-                const initialPage: GroupItemsResult | undefined = cached?.loadedStartIndex !== undefined
-                    ? { items: [...cached.items], totalRecordCount: cached.loadedTotalRecordCount ?? cached.items.length }
-                    : undefined
-                const initialOffset = cached?.loadedStartIndex ?? 0
-
-                try {
-                    await this.createLazyItemList(parentDiv, (startIndex) => loadItems(groups[i].groupId, startIndex), viewToken, initialPage, initialOffset)
-                } catch (ex: unknown) {
-                    this.logger.error(`Couldn't load items for group ${groups[i].groupId}`, ex)
-                }
+                await this.showGroupItems(groups[i], parentDiv, titleContainer, loadItems)
             })
 
             if (this.programDataStore.pluginSettings.ShowWatchedCount && groups[i].playedItemCount === UNKNOWN_WATCHED_COUNT) {
@@ -270,6 +242,42 @@ export class ListElementFactory {
                     .then(updated => updateWatchedCountDom(this.programDataStore, updated))
                     .catch((ex: unknown) => this.logger.error(`Couldn't load watched count for group ${groups[i].groupId}`, ex))
             }
+        }
+    }
+
+    private async showGroupItems(
+        group: Group,
+        parentDiv: HTMLElement,
+        titleContainer: PopupTitleTemplate,
+        loadItems: (groupId: string, startIndex: number) => Promise<GroupItemsResult>
+    ): Promise<void> {
+        this.programDataStore.activeGroupId = group.groupId
+        titleContainer.setText(group.groupName)
+        if (this.programDataStore.pluginSettings.ShowWatchedCount) {
+            titleContainer.setWatchedCount(group)
+            if (group.playedItemCount === UNKNOWN_WATCHED_COUNT) {
+                this.ensureGroupWatchedCount(group)
+                    .then(updated => titleContainer.setWatchedCount(updated))
+                    .catch((ex: unknown) => this.logger.error(`Couldn't load watched count for group ${group.groupId}`, ex))
+            }
+        }
+        titleContainer.setVisible(true)
+
+        parentDiv.innerHTML = ''
+        const viewToken = this.programDataStore.beginNewView()
+
+        const cached = !this.programDataStore.isGroupsCacheExpired
+            ? this.programDataStore.groups.find(g => g.groupId === group.groupId)
+            : undefined
+        const initialPage: GroupItemsResult | undefined = cached?.loadedStartIndex !== undefined
+            ? { items: [...cached.items], totalRecordCount: cached.loadedTotalRecordCount ?? cached.items.length }
+            : undefined
+        const initialOffset = cached?.loadedStartIndex ?? 0
+
+        try {
+            await this.createLazyItemList(parentDiv, (startIndex) => loadItems(group.groupId, startIndex), viewToken, initialPage, initialOffset)
+        } catch (ex: unknown) {
+            this.logger.error(`Couldn't load items for group ${group.groupId}`, ex)
         }
     }
 }

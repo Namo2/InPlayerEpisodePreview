@@ -252,12 +252,14 @@ export class ListElementFactory {
         this.focusList(parentDiv)
     }
 
-    private focusList(list: HTMLElement): void {
+    public focusList(list: HTMLElement, clicked?: Element): void {
         if (!isTvLayout()) return
 
-        const row = document.getElementById(`group-${this.programDataStore.activeGroupId}`)
-            ?? list.querySelector('.selectedListItem')?.parentElement
-            ?? list.querySelector('.previewListItem')
+        const row = clicked
+            ? clicked.closest('.previewListItem')
+            : document.getElementById(`group-${this.programDataStore.activeGroupId}`)
+                ?? list.querySelector('.selectedListItem')?.parentElement
+                ?? list.querySelector('.previewListItem')
         row?.querySelector<HTMLElement>('.previewItemTitle')?.focus({ preventScroll: true })
     }
 

@@ -1,5 +1,5 @@
 import {BaseTemplate} from "./BaseTemplate";
-import {isTvLayout, onBackCommand} from "../Services/JellyfinWeb";
+import {actsOnFocusedElement, hasUsableFocusWithin, isTopDialog, isTvLayout, onBackCommand, onUnfocusedCommand} from "../Services/JellyfinWeb";
 
 export class DialogContainerTemplate extends BaseTemplate {
     dialogBackdropId = 'dialogBackdrop'
@@ -28,22 +28,39 @@ export class DialogContainerTemplate extends BaseTemplate {
         `;
     }
 
-    public render(): void {
+    public render(focusContent: (content: HTMLElement, clicked?: Element) => void): void {
         const renderedElement: HTMLElement = this.addElementToContainer();
         renderedElement.addEventListener('click', (e: MouseEvent): any => {
             this.getContainer().removeChild(document.getElementById(this.getElementId()))
         });
 
         const dialog: HTMLElement = renderedElement.querySelector(`#${this.popupFocusContainerId}`);
+        const content: HTMLElement = renderedElement.querySelector(`#${this.popupContentContainerId}`);
         onBackCommand(dialog, () => renderedElement.remove());
 
-        const releaseFocus = isTvLayout() ? this.holdFocus() : undefined;
+        const releaseFocus = isTvLayout() ? this.holdFocus(dialog, (clicked?: Element) => focusContent(content, clicked)) : undefined;
         this.whenRemoved(renderedElement, (): void => releaseFocus?.());
     }
 
-    private holdFocus(): () => void {
+    // Without focus in the popup, input would act on the player behind it
+    private holdFocus(dialog: HTMLElement, refocus: (clicked?: Element) => void): () => void {
         const opener = document.activeElement as HTMLElement | null;
-        return (): void => opener?.focus();
+        const onKeyDown = (e: KeyboardEvent): void => {
+            if (!actsOnFocusedElement(e) || !isTopDialog(dialog) || hasUsableFocusWithin(dialog)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            refocus();
+        };
+        document.addEventListener('keydown', onKeyDown, true);
+        onUnfocusedCommand(dialog, refocus);
+        dialog.addEventListener('click', (e: MouseEvent): void => {
+            if (!hasUsableFocusWithin(dialog)) refocus(e.target as Element);
+        }, true);
+
+        return (): void => {
+            document.removeEventListener('keydown', onKeyDown, true);
+            opener?.focus();
+        };
     }
 
     private whenRemoved(popup: HTMLElement, callback: () => void): void {

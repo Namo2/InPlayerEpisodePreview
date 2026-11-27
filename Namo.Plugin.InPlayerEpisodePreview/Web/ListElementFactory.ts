@@ -230,12 +230,15 @@ export class ListElementFactory {
         // Invalidates any item load still in progresss
         this.programDataStore.beginNewView()
 
+        const showActiveGroup = (): Promise<void> => this.showGroupItems(this.programDataStore.activeGroup, parentDiv, titleContainer, loadItems)
         for (let i: number = 0; i < groups.length; i++) {
             const group = new GroupListElementTemplate(parentDiv, i, groups[i], groups[i].indexNumber === currentGroupIndex, this.programDataStore.pluginSettings.ShowWatchedCount, this.programDataStore.pluginSettings.WatchCountDisplayMode)
-            group.render(async (e: MouseEvent): Promise<void> => {
-                e.stopPropagation()
-                await this.showGroupItems(groups[i], parentDiv, titleContainer, loadItems)
-            })
+            group.render(
+                async (e: MouseEvent): Promise<void> => {
+                    e.stopPropagation()
+                    await this.showGroupItems(groups[i], parentDiv, titleContainer, loadItems)
+                },
+                showActiveGroup)
 
             if (this.programDataStore.pluginSettings.ShowWatchedCount && groups[i].playedItemCount === UNKNOWN_WATCHED_COUNT) {
                 this.ensureGroupWatchedCount(groups[i])

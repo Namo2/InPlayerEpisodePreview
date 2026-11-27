@@ -215,6 +215,9 @@ export class ListElementTemplate extends BaseTemplate {
             e.stopPropagation()
             togglePlayedStateLocally(this.programDataStore, this.item.Id)
         })
+
+        document.getElementById(`favoriteButton-${this.item.Id}`)
+            ?.addEventListener('click', (e: MouseEvent) => e.stopPropagation())
         
         renderedElement.querySelector('.previewItemDescription')
             ?.addEventListener('click', (e: MouseEvent) => e.stopPropagation())

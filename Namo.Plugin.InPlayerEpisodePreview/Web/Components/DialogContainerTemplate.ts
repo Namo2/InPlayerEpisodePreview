@@ -30,9 +30,7 @@ export class DialogContainerTemplate extends BaseTemplate {
 
     public render(focusContent: (content: HTMLElement, clicked?: Element) => void): void {
         const renderedElement: HTMLElement = this.addElementToContainer();
-        renderedElement.addEventListener('click', (e: MouseEvent): any => {
-            this.getContainer().removeChild(document.getElementById(this.getElementId()))
-        });
+        this.closeOnOutsideClick(renderedElement);
 
         const dialog: HTMLElement = renderedElement.querySelector(`#${this.popupFocusContainerId}`);
         const content: HTMLElement = renderedElement.querySelector(`#${this.popupContentContainerId}`);
@@ -44,6 +42,17 @@ export class DialogContainerTemplate extends BaseTemplate {
             resetOsdIdle();
         });
         resetOsdIdle();
+    }
+
+    private closeOnOutsideClick(popup: HTMLElement): void {
+        const dialogContainer: HTMLElement = popup.querySelector(`#${this.dialogContainerId}`);
+        let pressedElement: EventTarget | null = null;
+        dialogContainer.addEventListener('mousedown', (e: MouseEvent): void => {
+            pressedElement = e.target;
+        });
+        dialogContainer.addEventListener('click', (e: MouseEvent): void => {
+            if (e.target === dialogContainer && pressedElement === dialogContainer) popup.remove();
+        });
     }
 
     // Without focus in the popup, input would act on the player behind it

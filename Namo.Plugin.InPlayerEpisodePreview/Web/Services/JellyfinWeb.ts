@@ -14,6 +14,11 @@ export const hasUsableFocusWithin = (container: Element): boolean => {
     return container.contains(focused) && !focused.disabled && focused.offsetParent !== null
 }
 
+// The video OSD reruns its auto-hide check on pointerup, and skips hiding while a dialog is open
+export const resetOsdIdle = (): void => {
+    window.dispatchEvent(new Event(window.PointerEvent ? 'pointerup' : 'mouseup'))
+}
+
 // jellyfin-web dispatches remote, gamepad and keyboard input as a cancelable 'command' event
 const onCommand = (element: Element, accepts: (e: CustomEvent) => boolean, handler: () => void): void => {
     element.addEventListener('command', (e: CustomEvent): void => {

@@ -1,5 +1,5 @@
 import {BaseTemplate} from "./BaseTemplate";
-import {actsOnFocusedElement, hasUsableFocusWithin, isTopDialog, isTvLayout, onBackCommand, onUnfocusedCommand} from "../Services/JellyfinWeb";
+import {actsOnFocusedElement, hasUsableFocusWithin, isTopDialog, isTvLayout, onBackCommand, onUnfocusedCommand, resetOsdIdle} from "../Services/JellyfinWeb";
 
 export class DialogContainerTemplate extends BaseTemplate {
     dialogBackdropId = 'dialogBackdrop'
@@ -39,7 +39,11 @@ export class DialogContainerTemplate extends BaseTemplate {
         onBackCommand(dialog, () => renderedElement.remove());
 
         const releaseFocus = isTvLayout() ? this.holdFocus(dialog, (clicked?: Element) => focusContent(content, clicked)) : undefined;
-        this.whenRemoved(renderedElement, (): void => releaseFocus?.());
+        this.whenRemoved(renderedElement, (): void => {
+            releaseFocus?.();
+            resetOsdIdle();
+        });
+        resetOsdIdle();
     }
 
     // Without focus in the popup, input would act on the player behind it

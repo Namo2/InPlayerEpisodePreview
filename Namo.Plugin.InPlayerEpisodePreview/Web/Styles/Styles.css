@@ -32,6 +32,15 @@
 .previewPopupTitle {
     max-height: 4vh;
 }
+/* Sized and spaced like a .listItemIcon.actionsheetMenuItemIcon */
+.previewPopupTitleSwitchButton.paper-icon-button-light {
+    flex-shrink: 0;
+    margin: 0 1.22em 0 0.64em;
+    padding: 0;
+}
+.previewPopupTitleSwitchButton.paper-icon-button-light > .material-icons {
+    font-size: 143%;
+}
 .previewPopupTitle h1.actionSheetTitle {
     margin-left: 0 !important;
     flex: 1;

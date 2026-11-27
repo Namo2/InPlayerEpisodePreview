@@ -136,11 +136,11 @@ export class ListElementTemplate extends BaseTemplate {
                         <div class="cardPadder cardPadder-overflowBackdrop lazy-hidden-children">
                             <span class="cardImageIcon material-icons tv" aria-hidden="true"/>
                         </div>
-                        <button id="previewItemImageCard-${this.item.Id}"
-                                class="cardImageContainer cardContent itemAction lazy blurhashed lazy-image-fadein-fast ${this.programDataStore.pluginSettings.BlurThumbnail && shouldBlur ? 'blur' : ''}"
-                                data-action="link"
-                                style="${backgroundImageStyle}">
-                        </button>
+                        <div id="previewItemImageCard-${this.item.Id}"
+                             class="cardImageContainer cardContent itemAction lazy blurhashed lazy-image-fadein-fast ${this.programDataStore.pluginSettings.BlurThumbnail && shouldBlur ? 'blur' : ''}"
+                             data-action="link"
+                             style="${backgroundImageStyle}">
+                        </div>
                         ${this.programDataStore.pluginSettings.ShowWatchProgress && this.item.UserData.PlayedPercentage ?
                             `<div class="innerCardFooter fullInnerCardFooter innerCardFooterClear itemProgressBar">
                                 <div class="itemProgressBarForeground"

@@ -1,5 +1,5 @@
 import {BaseTemplate} from "./BaseTemplate";
-import {onBackCommand} from "../Services/JellyfinWeb";
+import {isTvLayout, onBackCommand} from "../Services/JellyfinWeb";
 
 export class DialogContainerTemplate extends BaseTemplate {
     dialogBackdropId = 'dialogBackdrop'
@@ -36,5 +36,22 @@ export class DialogContainerTemplate extends BaseTemplate {
 
         const dialog: HTMLElement = renderedElement.querySelector(`#${this.popupFocusContainerId}`);
         onBackCommand(dialog, () => renderedElement.remove());
+
+        const releaseFocus = isTvLayout() ? this.holdFocus() : undefined;
+        this.whenRemoved(renderedElement, (): void => releaseFocus?.());
+    }
+
+    private holdFocus(): () => void {
+        const opener = document.activeElement as HTMLElement | null;
+        return (): void => opener?.focus();
+    }
+
+    private whenRemoved(popup: HTMLElement, callback: () => void): void {
+        const observer = new MutationObserver((): void => {
+            if (popup.isConnected) return;
+            observer.disconnect();
+            callback();
+        });
+        observer.observe(this.getContainer(), { childList: true });
     }
 }

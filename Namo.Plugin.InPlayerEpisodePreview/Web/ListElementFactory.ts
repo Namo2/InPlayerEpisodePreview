@@ -11,6 +11,7 @@ import {ItemType} from "./Models/ItemType";
 import {activateSpinner, spinnerHtml} from "./Components/Spinner";
 import {updateWatchedCountDom} from "./Services/DataFetcher";
 import {Logger} from "./Services/Logger";
+import {isTvLayout} from "./Services/JellyfinWeb";
 
 // The backend returns Playlists/BoxSets and Folders in their own manual item/display order
 // sorting should only apply for season-based (Episode) groups, where it reflects actual episode order.
@@ -195,6 +196,7 @@ export class ListElementFactory {
 
         const totalLoaded = initialOffset + firstPage.items.length
         this.attachScrollPagination(parentDiv, loadPage, viewToken, totalLoaded, firstPage.totalRecordCount, initialOffset)
+        this.focusList(parentDiv)
     }
 
     private async fetchGroupWatchedCount(groupId: string): Promise<{ playedItemCount: number, totalItemCount: number, playedRuntimeTicks: number, totalRuntimeTicks: number }> {
@@ -246,6 +248,17 @@ export class ListElementFactory {
                     .catch((ex: unknown) => this.logger.error(`Couldn't load watched count for group ${groups[i].groupId}`, ex))
             }
         }
+
+        this.focusList(parentDiv)
+    }
+
+    private focusList(list: HTMLElement): void {
+        if (!isTvLayout()) return
+
+        const row = document.getElementById(`group-${this.programDataStore.activeGroupId}`)
+            ?? list.querySelector('.selectedListItem')?.parentElement
+            ?? list.querySelector('.previewListItem')
+        row?.querySelector<HTMLElement>('.previewItemTitle')?.focus({ preventScroll: true })
     }
 
     private async showGroupItems(

@@ -1,3 +1,5 @@
+export const isTvLayout = (): boolean => document.documentElement.classList.contains('layout-tv')
+
 // jellyfin-web dispatches remote, gamepad and keyboard input as a cancelable 'command' event
 const onCommand = (element: Element, accepts: (e: CustomEvent) => boolean, handler: () => void): void => {
     element.addEventListener('command', (e: CustomEvent): void => {

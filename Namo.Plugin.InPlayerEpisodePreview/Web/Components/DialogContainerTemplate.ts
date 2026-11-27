@@ -1,4 +1,5 @@
 import {BaseTemplate} from "./BaseTemplate";
+import {onBackCommand} from "../Services/JellyfinWeb";
 
 export class DialogContainerTemplate extends BaseTemplate {
     dialogBackdropId = 'dialogBackdrop'
@@ -32,5 +33,8 @@ export class DialogContainerTemplate extends BaseTemplate {
         renderedElement.addEventListener('click', (e: MouseEvent): any => {
             this.getContainer().removeChild(document.getElementById(this.getElementId()))
         });
+
+        const dialog: HTMLElement = renderedElement.querySelector(`#${this.popupFocusContainerId}`);
+        onBackCommand(dialog, () => renderedElement.remove());
     }
 }

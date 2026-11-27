@@ -158,6 +158,12 @@
 .previewItemReadMoreButton:hover {
     opacity: 1;
 }
+.layout-tv .previewItemReadMoreButton:focus {
+    opacity: 1;
+    outline: none;
+    border-radius: 0.2em;
+    background-color: var(--jf-palette-action-focus, rgba(255, 255, 255, 0.2));
+}
 .previewItemDetails {
     margin-left: 1em;
     justify-content: start !important;

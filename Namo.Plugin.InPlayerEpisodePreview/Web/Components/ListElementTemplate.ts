@@ -115,7 +115,7 @@ export class ListElementTemplate extends BaseTemplate {
 
         // language=HTML
         const titleRow: string = `
-            <div class="previewItemContainer flex">
+            <div class="previewItemContainer flex${useSideBySideLayout ? '' : ' focuscontainer-x'}">
                 <button class="listItem previewItemTitle${indexNumber ? '' : ' previewItemTitle-noIndex'}" type="button">
                     ${indexNumber}
                     <div class="listItemBody actionsheetListItemBody">
@@ -199,7 +199,7 @@ export class ListElementTemplate extends BaseTemplate {
                  is="emby-button"
                  data-id="${this.item.Id}">
                 ${useSideBySideLayout ? '' : titleRow}
-                <div class="previewListItemContent hide">
+                <div class="previewListItemContent focuscontainer-x hide">
                     ${contentRow}
                 </div>
             </div>

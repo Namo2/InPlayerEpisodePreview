@@ -24,7 +24,7 @@ public class StartupService(ILogger<InPlayerEpisodePreviewPlugin> logger) : ISch
         [
             new()
             {
-                { "id", "73833d5f-0bcb-45dc-ab8b-7ce668f4345d" },
+                { "id", InPlayerEpisodePreviewPlugin.Instance.Id.ToString() },
                 { "fileNamePattern", "index.html" },
                 { "callbackAssembly", GetType().Assembly.FullName },
                 { "callbackClass", typeof(IndexHtmlInjector).FullName },

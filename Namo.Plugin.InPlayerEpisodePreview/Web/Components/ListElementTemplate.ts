@@ -57,6 +57,8 @@ const indexNumberHtml = (item: PreviewItem, groupType: ItemType): string => {
 const primaryImageUrl = (itemId: string, imageTag?: string): string | null =>
     imageTag ? `../Items/${itemId}/Images/Primary?tag=${imageTag}` : null
 
+const itemImageUrl = (item: PreviewItem): string | null => item.ImageUrl ?? primaryImageUrl(item.Id, item.PrimaryImageTag)
+
 export class ListElementTemplate extends BaseTemplate {
     private readonly key: string
     private readonly quickActionContainer: HTMLElement
@@ -109,7 +111,7 @@ export class ListElementTemplate extends BaseTemplate {
         const details: ItemDetailsTemplate = new ItemDetailsTemplate(detailsContainer, -1, this.item, this.key)
         details.render()
 
-        const imageUrl: string | null = primaryImageUrl(this.item.Id, this.item.PrimaryImageTag)
+        const imageUrl: string | null = itemImageUrl(this.item)
 
         const shouldBlur: boolean = !(this.programDataStore.pluginSettings.OnlyBlurUnwatched && this.item.UserData.Played)
 
@@ -396,11 +398,8 @@ export class ListElementTemplate extends BaseTemplate {
         }
 
         // Version without own image keeps the listed item's image
-        const [imageItemId, imageTag] = version.Item.PrimaryImageTag
-            ? [version.Item.Id, version.Item.PrimaryImageTag]
-            : [this.item.Id, this.item.PrimaryImageTag]
         const imageCard = element.querySelector<HTMLElement>('.previewItemImage')
-        const imageUrl = primaryImageUrl(imageItemId, imageTag)
+        const imageUrl = itemImageUrl(version.Item) ?? itemImageUrl(this.item)
         if (imageCard) imageCard.style.backgroundImage = imageUrl ? `url('${imageUrl}')` : ''
 
         const description = element.querySelector('.previewItemDescription')

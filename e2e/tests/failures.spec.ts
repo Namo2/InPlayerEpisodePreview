@@ -1,10 +1,10 @@
 import { type Locator, type Page } from '@playwright/test'
 import { collectionMovie, longShowEpisode, testShowEpisode, versionMovie } from '../lib/media'
 import {
-    failRequests, groupEntries, holdRequests, isSelected, letLateAnswerArrive, listedIds, listEntries,
+    failRequests, groupEntries, holdRequests, isSelected, letLateAnswerArrive, listedIds, listEntries, ListView,
     expectNoPreviewButton, openPreview, playButton, playedCount, popupTitle, progressBar, scrollList, showOsd, titleCount,
 } from '../lib/player'
-import { expect, test } from '../lib/test'
+import { expect, minimalView, test } from '../lib/test'
 
 // Failed and slow server answers. 500s are mocked with page.route. The plugin logs those errors, each test lists the ones it expects.
 
@@ -154,15 +154,18 @@ test.describe('PluginSettings fails', () => {
     test.use({ allowedPluginErrors: [/Couldn't load plugin settings/] })
 
     test('the frontend defaults apply', async ({ page, jf, pluginConfig }) => {
-        // Default: true. The server's value would keep the popup open.
-        await pluginConfig.set({ AutoClosePreview: false })
+        // Defaults: popup closes, Normal view. The server's values would keep the popup open and show ▶ in the title row.
+        await pluginConfig.set({ AutoClosePreview: false, ListView: ListView.Minimal })
         await failRequests(page, pathEndsWith('/PluginSettings'))
         await page.goto('/web/')
         const next = await jf.itemId(testShowEpisode(1, 3))
         await jf.play(page, await jf.itemId(testShowEpisode(1, 2)))
         await openPreview(page)
 
-        await playButton(page, next).click()
+        await expect(page.locator(`.previewItemEntry[data-id="${next}"].previewListItem-sideBySide`)).toBeAttached()
+        await expect(playButton(page, next)).toHaveCount(0)
+        await page.locator(`.previewItemEntry[data-id="${next}"] .previewCardOverlay`).hover()
+        await page.locator(`.previewItemEntry[data-id="${next}"] .previewStartButton`).click()
         await expect(page.locator('#previewPopup')).toHaveCount(0)
         await expect.poll(() => jf.nowPlaying(page), { message: 'now playing item' }).toBe(next)
     })
@@ -241,7 +244,7 @@ test.describe('WatchedCount fails', () => {
 test.describe('Versions fails', () => {
     test.use({ allowedPluginErrors: [/Couldn't load the versions of item/] })
 
-    test('select removed, ▶ still starts the entry', async ({ page, jf, playQueue }) => {
+    test('select removed, ▶ still starts the entry', { tag: minimalView }, async ({ page, jf, playQueue }) => {
         await playQueue.enable()
         await failRequests(page, pathEndsWith('/Versions'))
         const [a, b, movie] = await Promise.all([collectionMovie('A'), collectionMovie('B'), versionMovie].map(p => jf.itemId(p)))

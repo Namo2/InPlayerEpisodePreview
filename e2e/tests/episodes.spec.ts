@@ -5,7 +5,7 @@ import {
     description, groupEntries, holdRequests, isSelected, letLateAnswerArrive, listedIds, listEntries, openPreview, playButton, popupTitle, reloadWebClient, scrollList,
     showOsd, titleCount,
 } from '../lib/player'
-import { expect, type PluginConfig, test } from '../lib/test'
+import { expect, minimalView, type PluginConfig, test } from '../lib/test'
 
 test.beforeEach(async ({ page }) => {
     await page.goto('/web/')
@@ -75,7 +75,7 @@ test('season picked from the group list: the playing entry is in view', async ({
     await expect(entry).toBeInViewport()
 })
 
-test('play button on an entry plays it in the same session', async ({ page, jf }) => {
+test('play button on an entry plays it in the same session', { tag: minimalView }, async ({ page, jf }) => {
     await jf.play(page, await jf.itemId(testShowEpisode(1, 4)))
     const next = await jf.itemId(testShowEpisode(1, 5))
     await openPreview(page)
@@ -175,7 +175,7 @@ async function patchGroupItems(page: Page, patches: Record<string, object>): Pro
     })
 }
 
-test('▶ on an entry of another season: reopen shows that season with its count, entry selected', async ({ page, jf, pluginConfig }) => {
+test('▶ on an entry of another season: reopen shows that season with its count, entry selected', { tag: minimalView }, async ({ page, jf, pluginConfig }) => {
     await useCountMode(page, pluginConfig)
     const started = await jf.itemId(testShowEpisode(2, 2))
     await jf.play(page, await jf.itemId(testShowEpisode(1, 4)))
@@ -363,7 +363,7 @@ test('details row (mock): date, runtime, star rating, critic rating fresh and ro
     await expect(page.locator(`.previewItemEntry[data-id="${rotten}"] .previewItemDetails .mediaInfoCriticRating`)).toHaveClass(/mediaInfoCriticRatingRotten/)
 })
 
-/** Image responses of the popup's thumbnails. Hidden entries load none, ExpandAllItems shows all. */
+/** Image responses of the popup's thumbnails. Hidden entries load none, the Normal view shows all. */
 function thumbnailResponses(page: Page): { url: string, status: number }[] {
     const responses: { url: string, status: number }[] = []
     page.on('response', response => {
@@ -372,9 +372,7 @@ function thumbnailResponses(page: Page): { url: string, status: number }[] {
     return responses
 }
 
-test('thumbnails of a season load', async ({ page, jf, pluginConfig }) => {
-    await pluginConfig.set({ ExpandAllItems: true })
-    await reloadWebClient(page)
+test('thumbnails of a season load', async ({ page, jf }) => {
     const responses = thumbnailResponses(page)
     await jf.play(page, await jf.itemId(testShowEpisode(1, 4)))
     await openPreview(page)
@@ -386,9 +384,8 @@ test('thumbnails of a season load', async ({ page, jf, pluginConfig }) => {
     expect(responses.filter(r => r.status !== 200)).toEqual([])
 })
 
-test('thumbnails of a queue with an additional part load', async ({ page, jf, pluginConfig, playQueue }) => {
+test('thumbnails of a queue with an additional part load', async ({ page, jf, playQueue }) => {
     await playQueue.enable()
-    await pluginConfig.set({ ExpandAllItems: true })
     await reloadWebClient(page)
     const responses = thumbnailResponses(page)
     const queue = await Promise.all([collectionMovie('A'), partMovie, collectionMovie('B')].map(p => jf.itemId(p)))
@@ -402,7 +399,7 @@ test('thumbnails of a queue with an additional part load', async ({ page, jf, pl
     expect(responses.filter(r => r.status !== 200)).toEqual([])
 })
 
-test('clicks in the list: description keeps the entry open, an open entry stays open, a clicked entry scrolls to the top', async ({ page, jf }) => {
+test('clicks in the list: description keeps the entry open, an open entry stays open, a clicked entry scrolls to the top', { tag: minimalView }, async ({ page, jf }) => {
     const playing = await jf.itemId(longShowEpisode(1))
     const other = await jf.itemId(longShowEpisode(5))
     await patchGroupItems(page, { [playing]: { Description: 'A plot.' } })

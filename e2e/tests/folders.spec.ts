@@ -3,7 +3,7 @@ import { folderVideo, homeVideo, sharedMovie, versionMovie } from '../lib/media'
 import {
     groupEntries, holdRequests, isSelected, listedIds, listEntries, openPreview, playButton, popupTitle, reloadWebClient, scrollList, titleCount,
 } from '../lib/player'
-import { expect, test } from '../lib/test'
+import { expect, minimalView, test } from '../lib/test'
 
 test.beforeEach(async ({ page, pluginConfig }, testInfo) => {
     if (testInfo.title.startsWith('DisplayMovieFolderSiblings on')) await pluginConfig.set({ DisplayMovieFolderSiblings: true })
@@ -19,7 +19,7 @@ test('DisplayMovieFolderSiblings off (default): a movie in a shared folder lists
     expect(await listedIds(page)).toEqual([movie])
 })
 
-test('DisplayMovieFolderSiblings on: the folder is the group, movies in name order, one starts from the list', async ({ page, jf }) => {
+test('DisplayMovieFolderSiblings on: the folder is the group, movies in name order, one starts from the list', { tag: minimalView }, async ({ page, jf }) => {
     const movie = await jf.itemId(sharedMovie('Two'))
     const sibling = await jf.itemId(sharedMovie('Three'))
     await jf.play(page, movie)
@@ -131,7 +131,7 @@ test('loose video at the library root next to subfolders: "Videos", the empty fo
     await expect(checkedGroup(page)).toHaveText(['Videos'])
 })
 
-test('another folder from the group list: its videos, ▶ starts one', async ({ page, jf }) => {
+test('another folder from the group list: its videos, ▶ starts one', { tag: minimalView }, async ({ page, jf }) => {
     const arrival = await jf.itemId(folderVideo('Trip B/Arrival'))
     await jf.play(page, await jf.itemId(folderVideo('Trip A/Beach')))
     await openPreview(page)
@@ -180,7 +180,7 @@ test('DisplayAdditionalVideoParts off: no parts in a folder, the counts follow',
 })
 
 // jellyfin-web queues additional parts only after a Movie or an Episode. A stacked home video ends after its first part.
-test('second part of a stacked video in a folder: ▶ starts it, reopen selects it', async ({ page, jf }) => {
+test('second part of a stacked video in a folder: ▶ starts it, reopen selects it', { tag: minimalView }, async ({ page, jf }) => {
     const concert = await jf.itemId(folderVideo('Stacked/Concert-part1'))
     const secondPart = await jf.additionalPart(concert)
     await jf.play(page, concert)

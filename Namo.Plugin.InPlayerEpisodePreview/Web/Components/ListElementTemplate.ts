@@ -8,7 +8,7 @@ import {ProgramDataStore} from "../Services/ProgramDataStore"
 import {PreviewItem} from "../Models/PreviewData/PreviewItem"
 import {ItemType} from "../Models/ItemType"
 import {adjustWatchedCount, togglePlayedStateLocally, updateEntryBlurDom, updateEntryProgressDom} from "../Services/DataFetcher"
-import {ExpandedItemLayout} from "../Models/ExpandedItemLayout"
+import {ListView, showsAllEntriesOpen} from "../Models/ListView"
 import {carryPositionOver, VersionSelectTemplate} from "./VersionSelectTemplate"
 import {ItemVersion} from "../Models/PreviewData/ItemVersion"
 import {escapeHtml, sanitizeHtml} from "../Services/Html"
@@ -86,7 +86,7 @@ export class ListElementTemplate extends BaseTemplate {
         // create quick actions
         this.playStateIcon = new PlayStateIconTemplate(this.quickActionContainer, -1, this.item, this.key)
         this.favoriteIcon = new FavoriteIconTemplate(this.quickActionContainer, 0, this.item, this.key)
-        if (!this.programDataStore.pluginSettings.ExpandAllItems)
+        if (!showsAllEntriesOpen(this.programDataStore.pluginSettings.ListView))
             this.playIcon = new PlayIconTemplate(this.quickActionContainer, -1, this.item, this.key, this.isPlaying)
     }
 
@@ -113,9 +113,7 @@ export class ListElementTemplate extends BaseTemplate {
 
         const shouldBlur: boolean = !(this.programDataStore.pluginSettings.OnlyBlurUnwatched && this.item.UserData.Played)
 
-        // Only takes effect while every item is force-expanded
-        const useSideBySideLayout: boolean = this.programDataStore.pluginSettings.ExpandAllItems
-            && this.programDataStore.pluginSettings.ExpandedItemLayout === ExpandedItemLayout.SideBySide
+        const useSideBySideLayout: boolean = this.programDataStore.pluginSettings.ListView === ListView.Normal
 
         const indexNumber: string = indexNumberHtml(this.item, this.programDataStore.type)
 

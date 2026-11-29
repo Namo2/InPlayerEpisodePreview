@@ -75,6 +75,7 @@ Rules:
 - Start or switch servers only with `jf-use.sh`, never with `docker compose up` or `docker start`.
 - Always pass `--project=<server>` when you call `playwright test` directly. Without it, the tests hit all three ports, and two servers are stopped.
 - Tests with `test.fail` pin known plugin bugs. Once a bug is fixed, Playwright reports its test as passing unexpectedly. Then remove that `test.fail` line.
+- Tests run on the plugin's default list view, Normal: all entries open, no ▶ in the title row. A test for ▶ or for entries that open on click gets the tag `@minimal` (`{ tag: minimalView }` from `lib/test.ts`). The `pluginConfig` fixture then sets the Minimal view before the page loads.
 
 ## Server on another machine
 

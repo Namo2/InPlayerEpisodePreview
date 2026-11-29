@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller.Configuration;
@@ -46,6 +47,33 @@ public class InPlayerEpisodePreviewPlugin : BasePlugin<PluginConfiguration>, IHa
         ServerConfigurationManager = configurationManager;
         ViewableApplicationPaths = applicationPaths;
         Logger = logger;
+
+        MigrateListView();
+    }
+
+    // Before 3.0.0: ExpandAllItems and ExpandedItemLayout. Existing installs keep their view, only new installs get the new default.
+    // Jellyfin saves the whole configuration on the first load, so a file without ListView is from before 3.0.0.
+    private void MigrateListView()
+    {
+        var path = ConfigurationFilePath;
+        if (!File.Exists(path)) return;
+
+        try
+        {
+            var root = XDocument.Load(path).Root;
+            if (root is null || root.Element(nameof(PluginConfiguration.ListView)) is not null) return;
+
+            // No ExpandAllItems: file from before 2.2.0, entries collapsed
+            var expandAll = bool.TryParse(root.Element("ExpandAllItems")?.Value, out var expand) && expand;
+            var stacked = int.TryParse(root.Element("ExpandedItemLayout")?.Value, out var layout) && layout == 0;
+            Configuration.ListView = (int)(!expandAll ? ListView.Minimal : stacked ? ListView.Stacked : ListView.Normal);
+            SaveConfiguration();
+            Logger.LogInformation("Configuration from before 3.0.0: list view set to {ListView}", (ListView)Configuration.ListView);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Couldn't take over the list view from the configuration before 3.0.0");
+        }
     }
 
     /// <inheritdoc />

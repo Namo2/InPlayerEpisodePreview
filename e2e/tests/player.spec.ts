@@ -4,7 +4,7 @@ import { longShowEpisode, sharedMovie, testShowEpisode, versionMovie } from '../
 import {
     holdRequests, isSelected, letLateAnswerArrive, listEntries, openPreview, playButton, popupTitle, progressBar, scrollList, showOsd,
 } from '../lib/player'
-import { expect, test } from '../lib/test'
+import { expect, minimalView, test } from '../lib/test'
 
 const waysOut: Record<string, (page: Page, jf: Jellyfin) => Promise<unknown>> = {
     'stopping playback': (page, jf) => jf.command(page, 'Stop'),
@@ -33,7 +33,7 @@ for (const [way, leave] of Object.entries(waysOut)) {
     })
 }
 
-test('next queue entry: popup selects it, play buttons follow', async ({ page, jf }) => {
+test('next queue entry: popup selects it, play buttons follow', { tag: minimalView }, async ({ page, jf }) => {
     await page.goto('/web/')
     const first = await jf.itemId(testShowEpisode(1, 2))
     const next = await jf.itemId(testShowEpisode(1, 3))
@@ -50,7 +50,7 @@ test('next queue entry: popup selects it, play buttons follow', async ({ page, j
     await expect(playButton(page, first)).toBeEnabled()
 })
 
-test('starting an entry closes the popup, reopening selects the new entry', async ({ page, jf }) => {
+test('starting an entry closes the popup, reopening selects the new entry', { tag: minimalView }, async ({ page, jf }) => {
     await page.goto('/web/')
     const first = await jf.itemId(testShowEpisode(1, 2))
     const next = await jf.itemId(testShowEpisode(1, 3))
@@ -68,7 +68,7 @@ test('starting an entry closes the popup, reopening selects the new entry', asyn
     await expect(playButton(page, first)).toBeEnabled()
 })
 
-test('popup kept open (AutoClosePreview off): play buttons follow the playing entry', async ({ page, jf, pluginConfig }) => {
+test('popup kept open (AutoClosePreview off): play buttons follow the playing entry', { tag: minimalView }, async ({ page, jf, pluginConfig }) => {
     await pluginConfig.set({ AutoClosePreview: false })
     await page.goto('/web/')
     const first = await jf.itemId(testShowEpisode(1, 2))
@@ -86,7 +86,7 @@ test('popup kept open (AutoClosePreview off): play buttons follow the playing en
     await expect(playButton(page, first)).toBeEnabled()
 })
 
-test('popup kept open (AutoClosePreview off): ▶ on a collapsed entry selects and expands it', async ({ page, jf, pluginConfig }) => {
+test('popup kept open (AutoClosePreview off): ▶ on a collapsed entry selects and expands it', { tag: minimalView }, async ({ page, jf, pluginConfig }) => {
     await pluginConfig.set({ AutoClosePreview: false })
     await page.goto('/web/')
     const first = await jf.itemId(testShowEpisode(1, 2))
@@ -239,7 +239,7 @@ async function withAAtHalf(page: Page, jf: Jellyfin, a: string, b: string, run: 
     }
 }
 
-test('popup kept open, A at 30 s, ▶ B: A keeps its bar, B gets its own', async ({ page, jf, pluginConfig }) => {
+test('popup kept open, A at 30 s, ▶ B: A keeps its bar, B gets its own', { tag: minimalView }, async ({ page, jf, pluginConfig }) => {
     await pluginConfig.set({ AutoClosePreview: false })
     const a = await jf.itemId(longShowEpisode(18))
     const b = await jf.itemId(longShowEpisode(19))
@@ -257,7 +257,7 @@ test('popup kept open, A at 30 s, ▶ B: A keeps its bar, B gets its own', async
     })
 })
 
-test('A at 30 s, ▶ B, reopen: A shows its bar, ▶ A resumes there', async ({ page, jf }) => {
+test('A at 30 s, ▶ B, reopen: A shows its bar, ▶ A resumes there', { tag: minimalView }, async ({ page, jf }) => {
     const a = await jf.itemId(longShowEpisode(23))
     const b = await jf.itemId(longShowEpisode(19))
     await withAAtHalf(page, jf, a, b, async () => {

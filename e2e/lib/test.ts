@@ -1,5 +1,6 @@
 import { expect, test as base } from '@playwright/test'
 import { Jellyfin, pluginId, type Provision, readProvision, type TestUser, UserClient } from './jellyfin'
+import { ListView } from './player'
 import { trackRequests } from './requests'
 
 // Logger.ts writes this prefix. The script path is in the stack of an error the plugin throws.
@@ -10,6 +11,9 @@ export interface PluginConfig {
     /** Merges into the server's plugin configuration. The fixture restores the original after the test. */
     set(patch: Record<string, unknown>): Promise<void>
 }
+
+/** Tag of a test for the Minimal list view: ▶ in the title row, entries open on click. Default view is Normal. */
+export const minimalView = '@minimal'
 
 export interface ServerConfig {
     /** Merges into the server configuration. The fixture restores the original after the test. */
@@ -48,7 +52,8 @@ export const test = base.extend<{
     provision: [async ({}, use, workerInfo) => use(await readProvision(workerInfo.project.use.baseURL!)), { scope: 'worker' }],
     jf: async ({ baseURL, provision }, use) => use(new Jellyfin(baseURL!, provision)),
     // The plugin catches most of its errors, logs them and goes on. A test that checks something else would pass, so this check runs on all of them.
-    page: async ({ page, jf, cinemaMode, allowedPluginErrors }, use) => {
+    // pluginConfig first: it sets the view of a @minimal test before a beforeEach loads the page.
+    page: async ({ page, jf, cinemaMode, allowedPluginErrors, pluginConfig: _ }, use) => {
         trackRequests(page)
         const errors: string[] = []
         page.on('console', message => {
@@ -79,17 +84,17 @@ export const test = base.extend<{
         await Promise.all(clients.map(client => client.logOut()))
     },
     // The frontend reads the settings once at startup: set them before page.goto.
-    pluginConfig: async ({ jf }, use) => {
+    pluginConfig: async ({ jf }, use, testInfo) => {
         const path = `/Plugins/${pluginId}/Configuration`
         const original = await jf.api<Record<string, unknown>>('GET', path)
-        let changed = false
-        await use({
-            set: async patch => {
-                changed = true
-                await jf.api('POST', path, { ...original, ...patch })
-            },
-        })
-        if (changed) await jf.api('POST', path, original)
+        let current = original
+        const set = async (patch: Record<string, unknown>): Promise<void> => {
+            current = { ...current, ...patch }
+            await jf.api('POST', path, current)
+        }
+        if (testInfo.tags.includes(minimalView)) await set({ ListView: ListView.Minimal })
+        await use({ set })
+        if (current !== original) await jf.api('POST', path, original)
     },
     serverConfig: async ({ jf }, use) => {
         const path = '/System/Configuration'

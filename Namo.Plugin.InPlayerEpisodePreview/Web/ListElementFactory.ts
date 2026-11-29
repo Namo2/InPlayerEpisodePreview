@@ -12,6 +12,7 @@ import {ItemType} from "./Models/ItemType";
 import {activateSpinner, spinnerHtml} from "./Components/Spinner";
 import {updateWatchedCountDom} from "./Services/DataFetcher";
 import {Logger} from "./Services/Logger";
+import {showsAllEntriesOpen} from "./Models/ListView";
 
 // Backend sends items in display order, for seasons too: specials sit within them, so IndexNumber can't sort.
 // These types have no episode numbers of their own. They show the list position.
@@ -76,7 +77,7 @@ export class ListElementFactory {
         }
         if (!playingEntry) return
 
-        if (this.programDataStore.pluginSettings.ExpandAllItems) {
+        if (showsAllEntriesOpen(this.programDataStore.pluginSettings.ListView)) {
             document.querySelectorAll('.previewListItemContent.selectedListItem').forEach(element => element.classList.remove('selectedListItem'))
             playingEntry.element.querySelector('.previewListItemContent')?.classList.add('selectedListItem')
         } else {
@@ -91,7 +92,7 @@ export class ListElementFactory {
             e.stopPropagation();
 
             // when every item is already expanded, there's nothing left to toggle
-            if (this.programDataStore.pluginSettings.ExpandAllItems) return;
+            if (showsAllEntriesOpen(this.programDataStore.pluginSettings.ListView)) return;
 
             this.selectItem(renderedElement, itemListElementTemplate);
         });
@@ -99,7 +100,7 @@ export class ListElementFactory {
 
         const itemNode: Element = renderedElement.querySelector('.previewListItemContent');
         const isPlaying = itemListElementTemplate.isPlaying
-        if (this.programDataStore.pluginSettings.ExpandAllItems) {
+        if (showsAllEntriesOpen(this.programDataStore.pluginSettings.ListView)) {
             this.expandItem(itemNode, isPlaying, itemListElementTemplate);
         } else if (isPlaying) {
             this.expandItem(itemNode, true, itemListElementTemplate);

@@ -3,7 +3,7 @@ import { authFile, type Jellyfin, type UserClient, videoState } from '../lib/jel
 import { collectionMovie, flatShowEpisode, homeVideo, longShowEpisode, partMovie, sharedMovie, testShowEpisode, versionMovie } from '../lib/media'
 import { expectNoPreviewButton, expectNoScriptRan, expectPlaying, groupEntries, isSelected, listedIds, logInThroughUi, openDetails, openPreview, playButton, popupTitle, scriptName, thumbnail } from '../lib/player'
 import { requestsAnswered } from '../lib/requests'
-import { expect, test } from '../lib/test'
+import { expect, minimalView, test } from '../lib/test'
 
 // Three users: dev (admin), viewer (all libraries), restricted (only Movies). Password = name.
 
@@ -364,7 +364,7 @@ test.describe('as a restricted user in the browser', () => {
         expect(await jf.names(await listedIds(page))).toEqual(['Shared Movie One', 'Shared Movie Three', 'Shared Movie Two'])
     })
 
-    test('queue with an additional part: listed after its video, starting an entry keeps the queue', async ({ page, jf, playQueue }) => {
+    test('queue with an additional part: listed after its video, starting an entry keeps the queue', { tag: minimalView }, async ({ page, jf, playQueue }) => {
         const [first, stacked, last] = await Promise.all([collectionMovie('A'), partMovie, collectionMovie('B')].map(p => jf.itemId(p)))
         const secondPart = await jf.additionalPart(stacked)
         await playQueue.enable()

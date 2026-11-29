@@ -5,7 +5,7 @@ import {
     expectPlaying, holdRequests, isSelected, listedIds, listEntries, openDetails, openPreview, playButton, playedCount, popupTitle,
     reloadWebClient, scrollList, titleCount,
 } from '../lib/player'
-import { expect, test } from '../lib/test'
+import { expect, minimalView, test } from '../lib/test'
 
 // 12 stores the session's queue only on playback stop (jellyfin a3b2b9c07f), the first entry still sees the old queue.
 // So the tests check from the second entry on, where all versions have it.
@@ -73,7 +73,7 @@ test('queue in another order ("Shuffle") shows as "Play Queue"', async ({ page, 
     await page.screenshot({ path: testInfo.outputPath('play-queue.png') })
 })
 
-test('starting an entry from the "Play Queue" group keeps the queue', async ({ page, jf }) => {
+test('starting an entry from the "Play Queue" group keeps the queue', { tag: minimalView }, async ({ page, jf }) => {
     const queue = await Promise.all([testShowEpisode(1, 5), testShowEpisode(2, 3), testShowEpisode(1, 2), testShowEpisode(2, 1)].map(p => jf.itemId(p)))
     await jf.play(page, queue)
     await jf.next(page)
@@ -114,7 +114,7 @@ test('DisplayAdditionalVideoParts off: "Play Queue" group without additional par
     expect(await listedIds(page)).toEqual(queue)
 })
 
-test('starting an entry of a queue with parts: each part plays once', async ({ page, jf }) => {
+test('starting an entry of a queue with parts: each part plays once', { tag: minimalView }, async ({ page, jf }) => {
     const [first, stacked, last] = await Promise.all([collectionMovie('A'), partMovie, collectionMovie('B')].map(p => jf.itemId(p)))
     const secondPart = await jf.additionalPart(stacked)
     await jf.play(page, [first, stacked, last])
@@ -155,7 +155,7 @@ test('second part of a movie playing: listed and selected', async ({ page, jf })
 })
 
 // PlayNow loads the items by id, so a duplicate id gets lost. PlayLast appends a second copy.
-test('same item twice in the queue: each copy expands and starts on its own', async ({ page, jf, server }) => {
+test('same item twice in the queue: each copy expands and starts on its own', { tag: minimalView }, async ({ page, jf, server }) => {
     await page.clock.install()
     await reloadWebClient(page)
     const [a, b] = await Promise.all([collectionMovie('A'), collectionMovie('B')].map(p => jf.itemId(p)))
@@ -230,7 +230,7 @@ test('a movie played alone after a "Play Queue": its own group', async ({ page, 
     expect(await listedIds(page)).toEqual([a])
 })
 
-test('reopen after ▶ in the "Play Queue": still the queue, the started entry selected', async ({ page, jf }) => {
+test('reopen after ▶ in the "Play Queue": still the queue, the started entry selected', { tag: minimalView }, async ({ page, jf }) => {
     const queue = await Promise.all([testShowEpisode(1, 5), testShowEpisode(2, 3), testShowEpisode(1, 2), testShowEpisode(2, 1)].map(p => jf.itemId(p)))
     await jf.play(page, queue)
     await jf.next(page)
@@ -434,7 +434,7 @@ async function playLongQueue(page: Page, jf: Jellyfin): Promise<string[]> {
     return queue
 }
 
-test('queue of 320 entries: listed whole, ▶ sends the started entry and the 299 after it', async ({ page, jf, pluginConfig }) => {
+test('queue of 320 entries: listed whole, ▶ sends the started entry and the 299 after it', { tag: minimalView }, async ({ page, jf, pluginConfig }) => {
     await pluginConfig.set({ WatchCountDisplayMode: 0, ShowWatchedCount: true })
     await page.clock.install()
     await reloadWebClient(page)
@@ -453,7 +453,7 @@ test('queue of 320 entries: listed whole, ▶ sends the started entry and the 29
     await expect.poll(() => sessionQueue(page, jf), { message: 'queue sent with ▶' }).toEqual(queue.slice(5, 305))
 })
 
-test('queue of 320 entries: ▶ with fewer than 299 entries after it sends the last 300', async ({ page, jf }) => {
+test('queue of 320 entries: ▶ with fewer than 299 entries after it sends the last 300', { tag: minimalView }, async ({ page, jf }) => {
     await page.clock.install()
     await reloadWebClient(page)
     const queue = await playLongQueue(page, jf)

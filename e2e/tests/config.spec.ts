@@ -9,7 +9,7 @@ import { expect, test } from '../lib/test'
 
 const checkboxes = [
     'enabledItemTypes-series', 'enabledItemTypes-movie', 'enabledItemTypes-boxset', 'enabledItemTypes-video',
-    'blurDescription', 'blurThumbnail', 'onlyBlurUnwatched', 'showWatchedCount', 'showWatchProgress', 'expandAllItems',
+    'blurDescription', 'blurThumbnail', 'onlyBlurUnwatched', 'showWatchedCount', 'showWatchProgress',
     'searchContainingCollections', 'displayMovieFolderSiblings', 'autoClosePreview', 'displayAdditionalVideoParts', 'showAlternateVersions',
 ] as const
 
@@ -20,8 +20,7 @@ const defaults = {
     OnlyBlurUnwatched: false,
     ShowWatchedCount: true,
     ShowWatchProgress: true,
-    ExpandAllItems: false,
-    ExpandedItemLayout: 1,
+    ListView: 0,
     WatchCountDisplayMode: 1,
     SearchContainingCollections: true,
     DisplayMovieFolderSiblings: false,
@@ -40,8 +39,7 @@ const nonDefault: typeof defaults = {
     OnlyBlurUnwatched: true,
     ShowWatchedCount: false,
     ShowWatchProgress: false,
-    ExpandAllItems: true,
-    ExpandedItemLayout: 0,
+    ListView: 2,
     WatchCountDisplayMode: 2,
     SearchContainingCollections: false,
     DisplayMovieFolderSiblings: true,
@@ -62,7 +60,6 @@ const checkedIn = (config: typeof nonDefault): Record<typeof checkboxes[number],
     onlyBlurUnwatched: config.OnlyBlurUnwatched,
     showWatchedCount: config.ShowWatchedCount,
     showWatchProgress: config.ShowWatchProgress,
-    expandAllItems: config.ExpandAllItems,
     searchContainingCollections: config.SearchContainingCollections,
     displayMovieFolderSiblings: config.DisplayMovieFolderSiblings,
     autoClosePreview: config.AutoClosePreview,
@@ -97,10 +94,9 @@ test('shows the stored value of every field', async ({ page, pluginConfig }) => 
 
     for (const [id, checked] of Object.entries(checkedIn(nonDefault)))
         await expect(page.locator(`#${id}`), id).toBeChecked({ checked })
-    await expect(page.locator('#expandedItemLayout')).toHaveValue('0')
+    await expect(page.locator('#listView')).toHaveValue('2')
     await expect(page.locator('#watchCountDisplayMode')).toHaveValue('2')
     await expect(page.locator('#logLevel')).toHaveValue('3')
-    await expect(page.locator('#expandedItemLayoutContainer')).toBeVisible()
 })
 
 test('saving writes every field, item types as BaseItemKind values', async ({ page, jf, pluginConfig }) => {
@@ -111,7 +107,7 @@ test('saving writes every field, item types as BaseItemKind values', async ({ pa
     const target = { ...nonDefault, EnabledItemTypes: [13, 5] }
     for (const [id, checked] of Object.entries(checkedIn(target)))
         await setCheckbox(page, id, checked)
-    await page.locator('#expandedItemLayout').selectOption('0')
+    await page.locator('#listView').selectOption('2')
     await page.locator('#watchCountDisplayMode').selectOption('2')
     await page.locator('#logLevel').selectOption('3')
     await page.locator('#episodePageSize').fill('7')
@@ -120,18 +116,6 @@ test('saving writes every field, item types as BaseItemKind values', async ({ pa
     await expect.poll(async () => (await storedConfig(jf)).EpisodePageSize, { message: 'saved' }).toBe(7)
     const after = await storedConfig(jf)
     expect({ ...after, EnabledItemTypes: sorted(after.EnabledItemTypes) }).toMatchObject({ ...target, EnabledItemTypes: [5, 13] })
-})
-
-test('layout select shows only with "Show all entries expanded"', async ({ page, pluginConfig }) => {
-    await pluginConfig.set({ ExpandAllItems: false, EpisodePageSize: 10 })
-    await openConfigPage(page, '10')
-    const layout = page.locator('#expandedItemLayoutContainer')
-    await expect(layout).toBeHidden()
-
-    await setCheckbox(page, 'expandAllItems', true)
-    await expect(layout).toBeVisible()
-    await setCheckbox(page, 'expandAllItems', false)
-    await expect(layout).toBeHidden()
 })
 
 test('empty page size saves as 10', async ({ page, jf, pluginConfig }) => {

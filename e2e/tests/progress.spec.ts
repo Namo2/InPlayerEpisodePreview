@@ -2,7 +2,7 @@ import { type Page } from '@playwright/test'
 import { type Jellyfin, ticksPerSecond, videoState } from '../lib/jellyfin'
 import { flatShowEpisode, longShowEpisode } from '../lib/media'
 import { openPreview, playButton, playedCount, progressBar, titleCount } from '../lib/player'
-import { expect, test } from '../lib/test'
+import { expect, minimalView, test } from '../lib/test'
 
 // A paused video still fires timeupdate on a seek, so seeks stand in for watching. All clips here are 60 s.
 
@@ -14,7 +14,7 @@ const minutesUntilEnd = (page: Page, itemId: string): Promise<number> =>
         return (Number(hours) * 60 + Number(minutes) - now.getHours() * 60 - now.getMinutes() + 24 * 60) % (24 * 60)
     })
 
-test('entry with a saved position: bar shows it, play button resumes there', async ({ page, jf }) => {
+test('entry with a saved position: bar shows it, play button resumes there', { tag: minimalView }, async ({ page, jf }) => {
     const saved = await jf.itemId(longShowEpisode(5))
     await jf.setPosition(saved, 20)
 
@@ -85,7 +85,7 @@ async function expectStartedFromTheBeginning(page: Page, jf: Jellyfin, itemId: s
 }
 
 // The plugin stores currentTime * 10000000. About 1 in 9 video positions gives a fraction, and the server's route takes a whole number.
-test('entry with a fractional position (mock): play button starts it', async ({ page, jf }) => {
+test('entry with a fractional position (mock): play button starts it', { tag: minimalView }, async ({ page, jf }) => {
     const entry = await jf.itemId(longShowEpisode(4))
     await page.route(/\/InPlayerPreview\/Users\/[^/]+\/Groups\/[^/]+\/Items/, async route => {
         const response = await route.fetch()
@@ -106,7 +106,7 @@ test('entry with a fractional position (mock): play button starts it', async ({ 
     await expect.poll(async () => (await videoState(page)).time, { message: 'resumed position' }).toBeGreaterThanOrEqual(19)
 })
 
-test('played toggle on an entry with a saved position: bar goes, play button starts from the beginning', async ({ page, jf }) => {
+test('played toggle on an entry with a saved position: bar goes, play button starts from the beginning', { tag: minimalView }, async ({ page, jf }) => {
     const saved = await jf.itemId(longShowEpisode(6))
     await jf.setPlayed(saved, false)
     await jf.setPosition(saved, 20)
@@ -178,7 +178,7 @@ test('playing entry marked played, by another client and in the list: bar stays 
     await expect(progressBar(page, playing)).toHaveAttribute('style', atPosition)
 })
 
-test('popup kept open: play button on the entry played before resumes where it was', async ({ page, jf, pluginConfig }) => {
+test('popup kept open: play button on the entry played before resumes where it was', { tag: minimalView }, async ({ page, jf, pluginConfig }) => {
     await pluginConfig.set({ AutoClosePreview: false })
     // Clips are shorter than the default. A stop would mark the entry played and save no position.
     const serverConfig = await jf.api<Record<string, unknown>>('GET', '/System/Configuration')
@@ -208,7 +208,7 @@ test('popup kept open: play button on the entry played before resumes where it w
     }
 })
 
-test('past MaxResumePct, then next entry: previous entry has no bar, play button starts from the beginning', async ({ page, jf }) => {
+test('past MaxResumePct, then next entry: previous entry has no bar, play button starts from the beginning', { tag: minimalView }, async ({ page, jf }) => {
     const first = await jf.itemId(longShowEpisode(13))
     await jf.setPlayed(first, false)
     await jf.setPlayed(await jf.itemId(longShowEpisode(14)), false)

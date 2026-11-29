@@ -1,9 +1,6 @@
 import { flatShowEpisode, longShowEpisode } from '../lib/media'
-import { isSelected, letLateAnswerArrive, listEntries, openPreview, playingEntries, scrollList } from '../lib/player'
+import { isSelected, letLateAnswerArrive, listEntries, ListView, openPreview, playingEntries, scrollList } from '../lib/player'
 import { expect, test } from '../lib/test'
-
-const SideBySide = 1
-const DefaultLayout = 0
 
 const expanded = '#popupContentContainer .previewListItemContent:not(.hide)'
 const collapsed = '#popupContentContainer .previewListItemContent.hide'
@@ -11,8 +8,8 @@ const sideBySide = '#popupContentContainer .previewListItem-sideBySide'
 const titleInColumn = '#popupContentContainer .previewItemDescriptionColumn .previewItemTitle'
 const anyPlayButton = '#popupContentContainer .previewPlayButton'
 
-test('ExpandAllItems off (default): only the clicked entry is open, layout setting has no effect', async ({ page, jf, pluginConfig }) => {
-    await pluginConfig.set({ ExpandedItemLayout: SideBySide })
+test('Minimal: only the clicked entry is open, title above the image', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ ListView: ListView.Minimal })
     const playing = await jf.itemId(flatShowEpisode(2, 2))
     const other = await jf.itemId(flatShowEpisode(2, 3))
     await page.goto('/web/')
@@ -23,6 +20,7 @@ test('ExpandAllItems off (default): only the clicked entry is open, layout setti
     await expect(page.locator(expanded)).toHaveCount(1)
     await expect(page.locator(collapsed)).toHaveCount(3)
     await expect(page.locator(sideBySide)).toHaveCount(0)
+    await expect(page.locator(titleInColumn)).toHaveCount(0)
     await expect(page.locator(anyPlayButton)).toHaveCount(4)
 
     await page.locator(`.previewItemEntry[data-id="${other}"]`).click()
@@ -33,8 +31,7 @@ test('ExpandAllItems off (default): only the clicked entry is open, layout setti
     await expect(playingEntries(page)).toHaveAttribute('data-id', playing)
 })
 
-test('ExpandAllItems, side by side: all open, title beside the image, playing entry selected', async ({ page, jf, pluginConfig }, testInfo) => {
-    await pluginConfig.set({ ExpandAllItems: true, ExpandedItemLayout: SideBySide })
+test('Normal (default): all open, title beside the image, playing entry selected', async ({ page, jf }, testInfo) => {
     const playing = await jf.itemId(flatShowEpisode(2, 2))
     const other = await jf.itemId(flatShowEpisode(2, 3))
     await page.goto('/web/')
@@ -58,8 +55,8 @@ test('ExpandAllItems, side by side: all open, title beside the image, playing en
     await expect(page.locator(expanded)).toHaveCount(4)
 })
 
-test('ExpandAllItems, default layout: all open, title above the image', async ({ page, jf, pluginConfig }, testInfo) => {
-    await pluginConfig.set({ ExpandAllItems: true, ExpandedItemLayout: DefaultLayout })
+test('Stacked: all open, title above the image', async ({ page, jf, pluginConfig }, testInfo) => {
+    await pluginConfig.set({ ListView: ListView.Stacked })
     await page.goto('/web/')
     await jf.play(page, await jf.itemId(flatShowEpisode(2, 2)))
     await openPreview(page)
@@ -67,11 +64,10 @@ test('ExpandAllItems, default layout: all open, title above the image', async ({
     await expect(page.locator(expanded)).toHaveCount(4)
     await expect(page.locator(sideBySide)).toHaveCount(0)
     await expect(page.locator(titleInColumn)).toHaveCount(0)
-    await page.screenshot({ path: testInfo.outputPath('expanded-default.png') })
+    await page.screenshot({ path: testInfo.outputPath('stacked.png') })
 })
 
-test('ExpandAllItems: no play button in the title row, the thumbnail overlay starts an entry', async ({ page, jf, pluginConfig }) => {
-    await pluginConfig.set({ ExpandAllItems: true })
+test('Normal: no play button in the title row, the thumbnail overlay starts an entry', async ({ page, jf }) => {
     const playing = await jf.itemId(flatShowEpisode(2, 2))
     const other = await jf.itemId(flatShowEpisode(2, 3))
     await page.goto('/web/')
@@ -88,8 +84,7 @@ test('ExpandAllItems: no play button in the title row, the thumbnail overlay sta
     await expect.poll(() => jf.nowPlaying(page), { message: 'now playing item' }).toBe(other)
 })
 
-test('ExpandAllItems: long season still loads the next page on scroll', async ({ page, jf, pluginConfig }) => {
-    await pluginConfig.set({ ExpandAllItems: true })
+test('Normal: long season still loads the next page on scroll', async ({ page, jf }) => {
     await page.goto('/web/')
     await jf.play(page, await jf.itemId(longShowEpisode(1)))
     await openPreview(page)
@@ -103,9 +98,9 @@ test('ExpandAllItems: long season still loads the next page on scroll', async ({
 // Episode 21: the first window holds 11–25, the earlier page loads right after the open. The list corrects scrollTop for it.
 // Browser scroll anchoring corrected it a second time: the list ended at its bottom, episode 21 above the view.
 // Episode 25 can't show this, the list stops at its bottom anyway.
-for (const [layoutName, layout] of [['side by side', SideBySide], ['default layout', DefaultLayout]] as const) {
-    test(`ExpandAllItems, ${layoutName}: playing entry in the middle of a long season stays in view after the earlier page loads`, async ({ page, jf, pluginConfig }) => {
-        await pluginConfig.set({ ExpandAllItems: true, ExpandedItemLayout: layout })
+for (const view of ['Normal', 'Stacked'] as const) {
+    test(`${view}: playing entry in the middle of a long season stays in view after the earlier page loads`, async ({ page, jf, pluginConfig }) => {
+        await pluginConfig.set({ ListView: ListView[view] })
         const playing = await jf.itemId(longShowEpisode(21))
         await page.goto('/web/')
         await jf.play(page, playing)
@@ -118,8 +113,8 @@ for (const [layoutName, layout] of [['side by side', SideBySide], ['default layo
     })
 }
 
-test('ExpandAllItems, popup kept open: the start overlay follows the playing entry', async ({ page, jf, pluginConfig }) => {
-    await pluginConfig.set({ ExpandAllItems: true, AutoClosePreview: false })
+test('Normal, popup kept open: the start overlay follows the playing entry', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ AutoClosePreview: false })
     const playing = await jf.itemId(flatShowEpisode(2, 2))
     const other = await jf.itemId(flatShowEpisode(2, 3))
     await page.goto('/web/')
@@ -138,8 +133,7 @@ test('ExpandAllItems, popup kept open: the start overlay follows the playing ent
     await expect(playingEntries(page)).toHaveAttribute('data-id', other)
 })
 
-test('ExpandAllItems: "Show more" on a long description, the entry stays open (mock)', async ({ page, jf, pluginConfig }) => {
-    await pluginConfig.set({ ExpandAllItems: true })
+test('Normal: "Show more" on a long description, the entry stays open (mock)', async ({ page, jf }) => {
     const playing = await jf.itemId(flatShowEpisode(2, 2))
     const entry = await jf.itemId(flatShowEpisode(2, 3))
     await page.route(/\/InPlayerPreview\/Users\/[^/]+\/Groups\/[^/]+\/Items/, async route => {

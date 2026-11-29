@@ -78,6 +78,9 @@ export async function expectPlaying(page: Page): Promise<void> {
     await expect.poll(async () => (await videoState(page)).time, { message: 'video playing' }).toBeGreaterThan(0)
 }
 
+/** Values of the plugin setting ListView. Normal is the default. */
+export const ListView = { Normal: 0, Stacked: 1, Minimal: 2 } as const
+
 export const popupTitle = (page: Page): Locator => page.locator('#previewPopup .previewPopupTitle h1')
 
 /** Entries of the group list (title click). Click these, not the text span inside. */

@@ -1,7 +1,7 @@
 import { type Browser, type Page } from '@playwright/test'
 import { collectionMovie, longShowEpisode, testShowEpisode } from '../lib/media'
 import { logInThroughUi, openDetails, openPreview, playButton, popupTitle } from '../lib/player'
-import { expect, test } from '../lib/test'
+import { expect, minimalView, test } from '../lib/test'
 
 // dev on two devices at once. The second device logs in on its own: a fresh browser context gets its own device id.
 
@@ -41,7 +41,7 @@ async function secondDevice(browser: Browser, baseURL: string, userId: string, {
     }
 }
 
-test('▶ on one device switches only that device', async ({ page, browser, baseURL, jf }) => {
+test('▶ on one device switches only that device', { tag: minimalView }, async ({ page, browser, baseURL, jf }) => {
     const other = await secondDevice(browser, baseURL!, jf.provision.userId)
     try {
         const [first, next, elsewhere] = await Promise.all([testShowEpisode(1, 2), testShowEpisode(1, 3), longShowEpisode(3)].map(p => jf.itemId(p)))

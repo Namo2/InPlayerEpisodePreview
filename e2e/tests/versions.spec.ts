@@ -2,7 +2,7 @@ import { type Locator, type Page } from '@playwright/test'
 import { type Jellyfin, ticksPerSecond, videoState } from '../lib/jellyfin'
 import { collectionMovie, versionMovie } from '../lib/media'
 import { description, letLateAnswerArrive, openPreview, playButton, popupTitle, progressBar, thumbnail, titleCount } from '../lib/player'
-import { expect, test } from '../lib/test'
+import { expect, minimalView, test } from '../lib/test'
 
 // A test that needs one version asks for it.
 // The primary's media source id is its item id.
@@ -123,7 +123,7 @@ async function listAfterOtherMovies(page: Page, jf: Jellyfin, movie: string): Pr
 }
 
 // Jellyfin v12 saves progress on the played version, 10.x on the primary.
-test('▶ on a collapsed entry resumes at the saved position, on the version that holds it', async ({ page, jf, server, playQueue }) => {
+test('▶ on a collapsed entry resumes at the saved position, on the version that holds it', { tag: minimalView }, async ({ page, jf, server, playQueue }) => {
     await playQueue.enable()
     const { movie, fourK } = await versionsWithoutProgress(page, jf)
     const saved = server === '12' ? fourK : movie
@@ -183,7 +183,7 @@ test('played toggle after the versions loaded, then switch button: starts at the
     expect(Math.abs((await videoState(page)).time - serverSeconds), `started at ${serverSeconds} s on the server`).toBeLessThan(10)
 })
 
-test('▶ on a collapsed entry without a saved position starts from the beginning', async ({ page, jf, server, playQueue }) => {
+test('▶ on a collapsed entry without a saved position starts from the beginning', { tag: minimalView }, async ({ page, jf, server, playQueue }) => {
     await playQueue.enable()
     const { movie } = await versionsWithoutProgress(page, jf)
 
@@ -196,7 +196,7 @@ test('▶ on a collapsed entry without a saved position starts from the beginnin
     if (server === '12') expect((await jf.session(page)).PlayState?.MediaSourceId).toBe(movie)
 })
 
-test('ShowAlternateVersions off: no select, ▶ resumes the version that holds the position, the bar uses its runtime', async ({ page, jf, pluginConfig, server, playQueue }) => {
+test('ShowAlternateVersions off: no select, ▶ resumes the version that holds the position, the bar uses its runtime', { tag: minimalView }, async ({ page, jf, pluginConfig, server, playQueue }) => {
     await playQueue.enable()
     await pluginConfig.set({ ShowAlternateVersions: false })
     const { movie, fourK } = await versionsWithoutProgress(page, jf)
@@ -250,7 +250,7 @@ test.describe('non-playing entry with versions', () => {
         await playQueue.enable()
     })
 
-    test('expanding the entry loads the versions, a click on the select keeps it open', async ({ page, jf }) => {
+    test('expanding the entry loads the versions, a click on the select keeps it open', { tag: minimalView }, async ({ page, jf }) => {
         const { movie } = await versionsWithoutProgress(page, jf)
         await listAfterOtherMovies(page, jf, movie)
         await expect(versionSelect(page, movie)).toBeDisabled()
@@ -283,7 +283,7 @@ test.describe('non-playing entry with versions', () => {
         }],
     ]
     for (const [name, start] of starters) {
-        test(`selected version, then ${name}: starts that version`, async ({ page, jf }) => {
+        test(`selected version, then ${name}: starts that version`, { tag: name === '▶' ? minimalView : [] }, async ({ page, jf }) => {
             const { movie, fourK } = await versionsWithoutProgress(page, jf)
             await listAfterOtherMovies(page, jf, movie)
             await expand(page, movie)
@@ -295,8 +295,7 @@ test.describe('non-playing entry with versions', () => {
         })
     }
 
-    test('ExpandAllItems: versions load right away, the select works', async ({ page, jf, pluginConfig }) => {
-        await pluginConfig.set({ ExpandAllItems: true })
+    test('Normal view: versions load right away, the select works', async ({ page, jf }) => {
         const { movie, fourK } = await versionsWithoutProgress(page, jf)
         await listAfterOtherMovies(page, jf, movie)
         await expect(versionSelect(page, movie)).toBeEnabled()
@@ -306,7 +305,7 @@ test.describe('non-playing entry with versions', () => {
         await expect.poll(async () => (await jf.session(page)).PlayState?.MediaSourceId, { message: 'playing version' }).toBe(fourK)
     })
 
-    test('Jellyfin v12: a version shows its own saved bar', async ({ page, jf, server }) => {
+    test('Jellyfin v12: a version shows its own saved bar', { tag: minimalView }, async ({ page, jf, server }) => {
         test.skip(server !== '12', 'Only Jellyfin v12 saves progress per version.')
         const { movie, fourK } = await versionsWithoutProgress(page, jf)
         // 45 s of the 90 s version. The server lists it first, as most recently played with a position.

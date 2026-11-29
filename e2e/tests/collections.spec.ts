@@ -5,7 +5,7 @@ import {
     expectPlaying, groupEntries, isSelected, letLateAnswerArrive, listedIds, listEntries, openDetails, openPreview, playButton, playedCount,
     popupTitle, reloadWebClient, scrollList, titleCount,
 } from '../lib/player'
-import { expect, test } from '../lib/test'
+import { expect, minimalView, test } from '../lib/test'
 
 test('movie: collections and playlists that hold it show as groups', async ({ page, jf }, testInfo) => {
     await page.goto('/web/')
@@ -63,7 +63,7 @@ test('played toggle in a containing collection: that group counts it', async ({ 
 })
 
 // 10.10 and 10.11 remove duplicates when they add items to a playlist (PlaylistManager), Jellyfin v12 doesn't.
-test('same item twice in a playlist: each copy expands and starts on its own', async ({ page, jf, server }) => {
+test('same item twice in a playlist: each copy expands and starts on its own', { tag: minimalView }, async ({ page, jf, server }) => {
     test.skip(server !== '12', 'Only Jellyfin v12 keeps duplicates in a playlist.')
     const [one, two, three] = await Promise.all((['One', 'Two', 'Three'] as const).map(name => jf.itemId(sharedMovie(name))))
     const { Id: playlistId } = await jf.api<{ Id: string }>('POST', '/Playlists', {
@@ -306,7 +306,7 @@ test("started at the playlist's last entry (page size 1): that entry selected, t
     await expect(isSelected(page, clip)).toBeAttached()
 })
 
-test('▶ on another movie in a containing collection: reopen stays in the collection, that movie selected', async ({ page, jf }) => {
+test('▶ on another movie in a containing collection: reopen stays in the collection, that movie selected', { tag: minimalView }, async ({ page, jf }) => {
     const [c, b] = await Promise.all([collectionMovie('C'), collectionMovie('B')].map(p => jf.itemId(p)))
     await page.goto('/web/')
     await jf.clearSourceCollection(page, jf.provision.userId)
@@ -322,7 +322,7 @@ test('▶ on another movie in a containing collection: reopen stays in the colle
     await expect(isSelected(page, b)).toBeAttached()
 })
 
-test('▶ on another entry of the playlist group: reopen stays in the playlist, that entry selected', async ({ page, jf }) => {
+test('▶ on another entry of the playlist group: reopen stays in the playlist, that entry selected', { tag: minimalView }, async ({ page, jf }) => {
     const episode = await jf.itemId(testShowEpisode(2, 1))
     await startFromDetails(page, jf, jf.provision.playlistId, await jf.itemId(collectionMovie('C')))
     await openPreview(page)
@@ -372,7 +372,7 @@ const stackedMemberCases: [string, (jf: Jellyfin, ids: string[]) => Promise<stri
 for (const [name, create] of stackedMemberCases) {
     for (const withParts of [true, false]) {
         test(`stacked movie in a ${name}, started on its page, part 2 playing, parts ${withParts ? 'listed' : 'not listed'}: the ${name} stays the group`,
-            async ({ page, jf, pluginConfig }) => {
+            { tag: minimalView }, async ({ page, jf, pluginConfig }) => {
                 await pluginConfig.set({ DisplayAdditionalVideoParts: withParts, WatchCountDisplayMode: 0 })
                 const [other, stacked] = await Promise.all([sharedMovie('Two'), partMovie].map(p => jf.itemId(p)))
                 const secondPart = await jf.additionalPart(stacked)

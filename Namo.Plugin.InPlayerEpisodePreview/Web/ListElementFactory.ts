@@ -18,10 +18,11 @@ import {showsAllEntriesOpen} from "./Models/ListView";
 // These types have no episode numbers of their own. They show the list position.
 const numberByPositionTypes: Set<ItemType> = new Set([ItemType.Playlist, ItemType.BoxSet, ItemType.Folder, ItemType.Movie])
 
-// Moves the entry to the top of its list. scrollIntoView also scrolls a page around the list, e.g. the settings page.
+// Moves the entry to the top of its list. scrollIntoView also scrolls a page around the list, e.g. the settings page:
 const scrollToTopOfList = (entry: Element): void => {
-    const scroller = entry.closest<HTMLElement>('.previewPopupScroller')
-    if (scroller) scroller.scrollTop += entry.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+    const { scrollX, scrollY } = window
+    entry.scrollIntoView({ block: "start" })
+    window.scrollTo(scrollX, scrollY)
 }
 
 export class ListElementFactory {

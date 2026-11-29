@@ -85,7 +85,10 @@ function updateSavedPositionDom(programDataStore: ProgramDataStore, item: Previe
 }
 
 // Video element owns the position of the playing item. A stopped item takes the server's position from its stop report.
+// Exception: version switch. On Jellyfin v12 the stop report carries the primary's own position, not the played one.
 function isItemPlaying(programDataStore: ProgramDataStore, itemId: string): boolean {
+    if (itemId === programDataStore.restartingItemId) return true
+
     const videoElement = document.querySelector<HTMLVideoElement>('video.htmlvideoplayer')
     return itemId === programDataStore.activeMediaSourceId && !programDataStore.playingItemStopped && !!videoElement && !videoElement.ended
 }

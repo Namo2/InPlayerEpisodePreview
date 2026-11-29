@@ -338,7 +338,11 @@ export class ListElementTemplate extends BaseTemplate {
         this.markPlaying()
         this.showVersion(version.Id)
 
-        void this.playbackHandler.play(this.item.Id, positionTicks, version.Id, this.groupId, this.position)
+        if (isPlaying) this.programDataStore.restartingItemId = this.item.Id
+        void this.playbackHandler.play(this.item.Id, positionTicks, version.Id, this.groupId, this.position).then(started => {
+            // No restart follows. The next stop report counts again.
+            if (!started && this.programDataStore.restartingItemId === this.item.Id) this.programDataStore.restartingItemId = null
+        })
         if (this.programDataStore.pluginSettings.AutoClosePreview)
             document.getElementById('previewPopup')?.remove()
     }

@@ -194,6 +194,28 @@ test('second part of a stacked video in a folder: ▶ starts it, reopen selects 
     await expect(isSelected(page, secondPart)).toBeAttached()
 })
 
+// No cached group: the part gets the groups of its stacked video from the server.
+test('second part of a stacked video in a folder played on its own: the folder, the part selected', async ({ page, jf }) => {
+    const [concert, encore] = await Promise.all([folderVideo('Stacked/Concert-part1'), folderVideo('Stacked/Encore')].map(p => jf.itemId(p)))
+    const secondPart = await jf.additionalPart(concert)
+    await jf.play(page, secondPart)
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Stacked')
+    expect(await listedIds(page)).toEqual([concert, secondPart, encore])
+    await expect(isSelected(page, secondPart)).toBeAttached()
+})
+
+test('DisplayAdditionalVideoParts off: second part played on its own, its stacked video selected', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ DisplayAdditionalVideoParts: false })
+    await reloadWebClient(page)
+    const [concert, encore] = await Promise.all([folderVideo('Stacked/Concert-part1'), folderVideo('Stacked/Encore')].map(p => jf.itemId(p)))
+    await jf.play(page, await jf.additionalPart(concert))
+    await openPreview(page)
+    await expect(popupTitle(page)).toHaveText('Stacked')
+    expect(await listedIds(page)).toEqual([concert, encore])
+    await expect(isSelected(page, concert)).toBeAttached()
+})
+
 test('paging in a folder (page size 3): window around the playing video, numbered by position', async ({ page, jf, pluginConfig }) => {
     await pluginConfig.set({ EpisodePageSize: 3 })
     await reloadWebClient(page)

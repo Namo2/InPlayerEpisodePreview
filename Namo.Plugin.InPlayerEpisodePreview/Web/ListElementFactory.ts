@@ -18,6 +18,12 @@ import {showsAllEntriesOpen} from "./Models/ListView";
 // These types have no episode numbers of their own. They show the list position.
 const numberByPositionTypes: Set<ItemType> = new Set([ItemType.Playlist, ItemType.BoxSet, ItemType.Folder, ItemType.Movie])
 
+// Moves the entry to the top of its list. scrollIntoView also scrolls a page around the list, e.g. the settings page.
+const scrollToTopOfList = (entry: Element): void => {
+    const scroller = entry.closest<HTMLElement>('.previewPopupScroller')
+    if (scroller) scroller.scrollTop += entry.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+}
+
 export class ListElementFactory {
     // Template of each rendered entry element
     private readonly templates = new WeakMap<Element, ListElementTemplate>()
@@ -60,7 +66,7 @@ export class ListElementFactory {
 
         const itemContainer: Element = entry.querySelector('.previewListItemContent');
         this.expandItem(itemContainer, true, template);
-        entry.scrollIntoView({ block: "start" });
+        scrollToTopOfList(entry);
     }
 
     // Overlay, ▶, selection, expansion and the version switch button follow the playing entry, if it is listed
@@ -220,7 +226,7 @@ export class ListElementFactory {
     // Scrolls the selected entry, the playing one, into view. False if the list doesn't hold it.
     public scrollToSelectedItem(parentDiv: HTMLElement): boolean {
         const selected = parentDiv.querySelector('.selectedListItem')
-        selected?.parentElement.scrollIntoView()
+        if (selected) scrollToTopOfList(selected.parentElement)
         return !!selected
     }
 

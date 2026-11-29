@@ -12,6 +12,8 @@ export type PreviewItem = {
     CriticRating?: number
     Description?: string
     PrimaryImageTag?: string
+    // Sample items of the settings preview bring their own image. Wins over PrimaryImageTag.
+    ImageUrl?: string
     // Is set by the server, if the item has alternate versions
     MediaSourceCount?: number
     UserData: UserData

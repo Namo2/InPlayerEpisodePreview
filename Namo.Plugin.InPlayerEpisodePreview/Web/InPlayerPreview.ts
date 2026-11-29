@@ -19,6 +19,10 @@ import {updateEndTimeDisplay} from "./Components/ItemDetails";
 import {carryPositionOver, getSelectedVersionRunTimeTicks, isPreviewingOtherVersion} from "./Components/VersionSelectTemplate";
 
 import './Styles/Styles.css'
+import {createSettingsPreview} from "./SettingsPreview/SettingsPreview";
+
+// The plugin's configuration page renders its preview with the popup's own code
+;(window as unknown as { InPlayerEpisodePreview: object }).InPlayerEpisodePreview = { createSettingsPreview }
 
 // init services and helpers
 const logger: Logger = new Logger()
@@ -311,8 +315,8 @@ function onDocumentClickCapture(event: MouseEvent): void {
         return
     }
 
-    // Only capture native events and ignore any from the Preview List
-    if ((event.target as HTMLElement)?.closest?.('#previewPopup')) return
+    // Only capture native events and ignore any from the Preview List or the settings preview
+    if ((event.target as HTMLElement)?.closest?.('#previewPopup, .previewSettingsPreview')) return
 
     const menuItem = (event.target as HTMLElement)?.closest?.<HTMLElement>('.actionSheetMenuItem[data-id]')
     if (menuItem) {

@@ -174,7 +174,11 @@ function onVideoTimeUpdate(this: HTMLVideoElement): void {
     if (!itemId) return
 
     setPlayingItem(itemId)
-    programDataStore.playingItemStopped = false
+    // First position after a stop. Timeupdates of the old video before its stop don't count.
+    if (programDataStore.playingItemStopped) {
+        programDataStore.playingItemStopped = false
+        programDataStore.restartingItemId = null
+    }
 
     const item = programDataStore.getItemById(itemId)
     if (!item || !item.RunTimeTicks) return
@@ -695,6 +699,7 @@ function viewShowEventHandler(): void {
         videoElement?.removeEventListener('emptied', onVideoEmptied)
         stopWaitingForItemSwitch()
         lastTrackedPositionSecond = -1
+        programDataStore.restartingItemId = null
 
         preloadObserver?.disconnect()
         preloadObserver = null

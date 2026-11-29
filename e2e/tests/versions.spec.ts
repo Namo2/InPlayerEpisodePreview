@@ -363,6 +363,37 @@ for (const [name, autoClose] of switchCases) {
     })
 }
 
+// Jellyfin v12 saves the stop on 4K. Its message carries the primary with its own position, 0 here.
+test('popup kept open, switch from 4K to the primary: the bar stays during the restart', async ({ page, jf, pluginConfig, serverConfig }) => {
+    await pluginConfig.set({ AutoClosePreview: false })
+    // Clips are shorter than the default. The stop would mark the movie played.
+    await serverConfig.set({ MinResumeDurationSeconds: 0 })
+    const { movie, fourK } = await versionsWithoutProgress(page, jf)
+    await jf.play(page, movie, { mediaSourceId: fourK })
+    await jf.seek(page, 30)
+    await openPreview(page)
+    await expect(versionSelect(page, movie)).toBeEnabled()
+    await versionSelect(page, movie).selectOption(movie)
+    await expect(progressBar(page, movie)).toBeAttached()
+
+    await page.evaluate(itemId => {
+        const state = window as unknown as { barGone: boolean }
+        state.barGone = false
+        new MutationObserver(() => {
+            if (!document.querySelector(`.previewItemEntry[data-id="${itemId}"] .itemProgressBarForeground`)) state.barGone = true
+        }).observe(document.getElementById('previewPopup')!, { subtree: true, childList: true })
+    }, movie)
+    await switchButton(page, movie).click()
+    await expect.poll(async () => (await jf.session(page)).PlayState?.MediaSourceId, { message: 'playing version' }).toBe(movie)
+    await expect.poll(async () => (await videoState(page)).time, { message: 'restarted' }).toBeGreaterThan(31)
+    expect(await page.evaluate(() => (window as unknown as { barGone: boolean }).barGone), 'bar gone during the restart').toBe(false)
+
+    // Jellyfin v12 lists a version with a saved position first. Later tests expect the primary first.
+    await jf.command(page, 'Stop')
+    await page.waitForURL(url => !url.href.includes('/video'))
+    await jf.setPlayed(movie, false)
+})
+
 test('"Ends at" of a previewed version follows the playback rate', async ({ page, jf }) => {
     await page.goto('/web/')
     const movie = await jf.itemId(versionMovie)

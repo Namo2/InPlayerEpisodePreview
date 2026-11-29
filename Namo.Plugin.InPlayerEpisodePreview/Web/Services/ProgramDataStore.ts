@@ -21,6 +21,8 @@ export class ProgramDataStore {
     private _groupsUserId: string | null = null
     
     public playingItemStopped: boolean = false
+    // Item restarts on another version. Its stop report doesn't change its position.
+    public restartingItemId: string | null = null
     // Position of the playing entry in its group. An item can be listed twice.
     // standIn: listed item that counts as playing for an unlisted one, e.g. the stacked video while its part plays
     private _playingEntry: { groupId: string, position: number, standIn?: { itemId: string, forItemId: string } } | null = null

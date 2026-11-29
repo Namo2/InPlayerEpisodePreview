@@ -7,7 +7,8 @@ export class PlaybackHandler {
 
     // groupId: group the item is listed in. Play queue group keeps the queue.
     // position: entry's position in that group. Picks the copy of an item that is listed twice.
-    async play(itemId: string, startPositionTicks: number, mediaSourceId?: string, groupId?: string, position?: number): Promise<void | Response> {
+    // True once the server accepted the request
+    async play(itemId: string, startPositionTicks: number, mediaSourceId?: string, groupId?: string, position?: number): Promise<boolean> {
         try {
             const query: Record<string, string> = {}
             if (mediaSourceId) query.mediaSourceId = mediaSourceId
@@ -19,9 +20,11 @@ export class PlaybackHandler {
                 .replace('{ticks}', Math.floor(startPositionTicks).toString()),
                 query)
 
-            return await ApiClient.ajax({ type: 'GET', url })
+            await ApiClient.ajax({ type: 'GET', url })
+            return true
         } catch (ex) {
-            return this.logger.error(`Couldn't start the playback of an item`, ex)
+            this.logger.error(`Couldn't start the playback of an item`, ex)
+            return false
         }
     }
 

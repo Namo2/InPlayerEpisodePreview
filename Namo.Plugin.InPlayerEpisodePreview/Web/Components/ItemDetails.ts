@@ -63,9 +63,7 @@ export class ItemDetailsTemplate extends BaseTemplate {
     }
 
     private getLocale(): string {
-        return navigator.languages
-            ? navigator.languages[0] // @ts-ignore for userLanguage (this adds support for IE) TODO: Move to interface
-            : (navigator.language || navigator.userLanguage);
+        return navigator.languages[0] || navigator.language;
     }
 
     // Same as jellyfin-web's datetime.getDisplayDuration: rounded minutes, at least 1, hours without a day limit

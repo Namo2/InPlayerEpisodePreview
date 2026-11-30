@@ -1,0 +1,133 @@
+/* Phone layouts. Media queries go by the window, not by jellyfin-web's layout-mobile class: a narrow desktop window gets them too.
+   #popupFocusContainer: player popup only. The settings preview has no ids, it keeps its place in the page.
+   The id also wins over jellyfin-web's dialog and action sheet rules, its chunks load their CSS after this file. */
+
+/* Phones on both orientations */
+@media (orientation: portrait) and (max-width: 40em), (orientation: landscape) and (max-height: 30em) {
+    /* border-box: max-height includes the padding, the popup stays on the screen */
+    #popupFocusContainer.previewPopup {
+        max-width: none;
+        box-sizing: border-box;
+    }
+    /* List fills the popup. The popup's max-height limits it. */
+    .previewPopupScroller {
+        max-height: none;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+    .previewPopupTitle {
+        max-height: none;
+        flex-shrink: 0;
+    }
+    .previewPopupTitle h1.actionSheetTitle {
+        font-size: 1.4em;
+        margin: 0.4em 0 !important;
+    }
+    .previewListItem-sideBySide {
+        margin-bottom: 0.5em;
+    }
+    .previewListItem-sideBySide .previewItemTitle .actionSheetItemText {
+        font-size: 1.15em;
+    }
+    /* About 4 lines. "Show more" opens the rest. */
+    .previewItemDescription {
+        max-height: 6em;
+    }
+}
+
+/* jellyfin-web hides .listItem .endsAt below 50em, with !important. Entries are list items, the popup has room for it. */
+@media (max-width: 50em) {
+    .previewListItemContent .previewItemDetails .endsAt {
+        display: block !important;
+    }
+}
+
+/* Touch screens have no hover. The start button on the thumbnail stays visible, without the dark overlay.
+   Two classes: jellyfin-web's card CSS can load after this file. */
+@media (hover: none) {
+    .previewItemImageCard .previewCardOverlay {
+        opacity: 1;
+        background: none;
+    }
+    .previewCardOverlay .previewStartButton {
+        opacity: 1;
+    }
+}
+
+/* Portrait phone: sheet at the bottom, full width. Video stays visible above it, a tap there closes the popup. */
+@media (orientation: portrait) and (max-width: 40em) {
+    #popupFocusContainer.previewPopup {
+        animation: 160ms ease-out 0s 1 normal both running slideup;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: auto;
+        max-height: 80vh;
+        max-height: 80dvh;
+        border-radius: 0.6em 0.6em 0 0 !important;
+        padding-bottom: calc(0.4em + env(safe-area-inset-bottom)) !important;
+    }
+    .previewSettingsPreview .previewPopup {
+        width: 100%;
+    }
+
+    /* Normal view: image left, title and details right of it, description below both over the full width */
+    .previewListItem-sideBySide .previewItemContentRow {
+        display: grid;
+        grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+        grid-template-rows: auto 1fr;
+        column-gap: 0.25em;
+    }
+    .previewListItem-sideBySide .previewItemDescriptionColumn {
+        display: contents;
+    }
+    .previewListItem-sideBySide .previewItemImageCard {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        max-width: none;
+        width: auto;
+        align-self: start;
+    }
+    .previewListItem-sideBySide .previewItemContainer {
+        grid-column: 2;
+        grid-row: 1;
+    }
+    .previewListItem-sideBySide .previewListItemContent .itemMiscInfo.previewItemDetails {
+        grid-column: 2;
+        grid-row: 2;
+        align-self: start;
+    }
+    .previewListItem-sideBySide .previewItemDescription,
+    .previewListItem-sideBySide .previewItemReadMoreButton {
+        grid-column: 1 / -1;
+    }
+    /* Grid stretches items over the full width */
+    .previewListItem-sideBySide .previewItemReadMoreButton {
+        justify-self: start;
+    }
+    /* Title column is narrow. Two lines before the ellipsis. */
+    .previewListItem-sideBySide .previewItemTitle .actionSheetItemText {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    /* Stacked and Minimal: the image beside the description gets more room */
+    .previewItemImageCard {
+        max-width: 40%;
+    }
+}
+
+/* Landscape phone: panel on the right, up to the full height. Video stays visible left of it. */
+@media (orientation: landscape) and (max-height: 30em) {
+    #popupFocusContainer.previewPopup {
+        left: auto;
+        right: calc(0.5em + env(safe-area-inset-right));
+        bottom: 0.5em;
+        width: 58vw;
+        max-height: calc(100vh - 1em);
+        max-height: calc(100dvh - 1em);
+    }
+}

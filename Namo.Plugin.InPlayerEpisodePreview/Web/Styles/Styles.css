@@ -105,6 +105,15 @@
 .previewItemTitle.previewItemTitle-noIndex .actionsheetListItemBody {
     padding-inline-start: 0 !important;
 }
+.previewItemContainer {
+    align-items: center;
+}
+.previewItemContainer > .previewItemTitle {
+    align-items: baseline;
+}
+.previewItemContainer > .previewItemTitle .listItemBody {
+    contain: style;
+}
 .previewGroupListItemTitle {
     width: 100%;
 }

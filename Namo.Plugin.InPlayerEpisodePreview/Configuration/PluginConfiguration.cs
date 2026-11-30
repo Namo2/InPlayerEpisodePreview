@@ -81,6 +81,11 @@ public class PluginConfiguration : BasePluginConfiguration
     public int ListView { get; set; } = (int)Namo.Plugin.InPlayerEpisodePreview.Configuration.ListView.Normal;
 
     /// <summary>
+    /// Whether phones get the Minimal list view, whatever <see cref="ListView"/> is.
+    /// </summary>
+    public bool MinimalListViewOnMobile { get; set; } = false;
+
+    /// <summary>
     /// The minimum level of logs the frontend writes to the browser console
     /// </summary>
     public int LogLevel { get; set; } = (int)FrontendLogLevel.Information;

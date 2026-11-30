@@ -11,6 +11,7 @@ const checkboxes = [
     'enabledItemTypes-series', 'enabledItemTypes-movie', 'enabledItemTypes-boxset', 'enabledItemTypes-video',
     'blurDescription', 'blurThumbnail', 'onlyBlurUnwatched', 'showWatchedCount', 'showWatchProgress',
     'searchContainingCollections', 'displayMovieFolderSiblings', 'autoClosePreview', 'displayAdditionalVideoParts', 'showAlternateVersions',
+    'minimalListViewOnMobile',
 ] as const
 
 const defaults = {
@@ -21,6 +22,7 @@ const defaults = {
     ShowWatchedCount: true,
     ShowWatchProgress: true,
     ListView: 0,
+    MinimalListViewOnMobile: false,
     WatchCountDisplayMode: 1,
     SearchContainingCollections: true,
     DisplayMovieFolderSiblings: false,
@@ -40,6 +42,7 @@ const nonDefault: typeof defaults = {
     ShowWatchedCount: false,
     ShowWatchProgress: false,
     ListView: 2,
+    MinimalListViewOnMobile: true,
     WatchCountDisplayMode: 2,
     SearchContainingCollections: false,
     DisplayMovieFolderSiblings: true,
@@ -65,6 +68,7 @@ const checkedIn = (config: typeof nonDefault): Record<typeof checkboxes[number],
     autoClosePreview: config.AutoClosePreview,
     displayAdditionalVideoParts: config.DisplayAdditionalVideoParts,
     showAlternateVersions: config.ShowAlternateVersions,
+    minimalListViewOnMobile: config.MinimalListViewOnMobile,
 })
 
 /** Opens the page and waits until it shows the stored configuration. */

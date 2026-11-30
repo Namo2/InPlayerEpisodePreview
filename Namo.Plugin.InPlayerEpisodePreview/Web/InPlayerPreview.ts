@@ -21,6 +21,7 @@ import {carryPositionOver, getSelectedVersionRunTimeTicks, isPreviewingOtherVers
 import './Styles/Styles.css'
 import './Styles/StylesMobile.css'
 import {createSettingsPreview} from "./SettingsPreview/SettingsPreview";
+import {effectiveListView} from "./Services/MobileLayout";
 
 // The plugin's configuration page renders its preview with the popup's own code
 ;(window as unknown as { InPlayerEpisodePreview: object }).InPlayerEpisodePreview = { createSettingsPreview }
@@ -568,6 +569,7 @@ function viewShowEventHandler(): void {
                 }
             }
             
+            programDataStore.listView = effectiveListView(programDataStore.pluginSettings)
             const dialogContainer: DialogContainerTemplate = new DialogContainerTemplate(document.body, document.body.children.length - 1)
             dialogContainer.render()
 

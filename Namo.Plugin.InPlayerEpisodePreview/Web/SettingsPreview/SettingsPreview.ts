@@ -5,6 +5,8 @@ import {Logger} from "../Services/Logger";
 import {PopupTitleTemplate} from "../Components/PopupTitleTemplate";
 import {cycleWatchedCountMode} from "../Services/DataFetcher";
 import {DefaultPluginSettings, PluginSettings} from "../Models/PluginSettings";
+import {ListView} from "../Models/ListView";
+import {effectiveListView} from "../Services/MobileLayout";
 import {ItemType} from "../Models/ItemType";
 import {Group} from "../Models/PreviewData/Group";
 import {GroupItemsResult} from "../Models/PreviewData/GroupItemsResult";
@@ -63,7 +65,7 @@ export function createSettingsPreview(container: HTMLElement): SettingsPreview {
     const logger = new Logger()
     let settings: PluginSettings = DefaultPluginSettings
     let store: ProgramDataStore = new ProgramDataStore()
-    let renderedListView: number | undefined
+    let renderedListView: ListView | undefined
 
     container.addEventListener('click', (event: MouseEvent): void => {
         const target = event.target as HTMLElement
@@ -85,8 +87,10 @@ export function createSettingsPreview(container: HTMLElement): SettingsPreview {
 
     const render = async (): Promise<void> => {
         const previousScroller = container.querySelector<HTMLElement>('.previewPopupScroller')
-        const keepScrollTop = previousScroller && renderedListView === settings.ListView ? previousScroller.scrollTop : undefined
-        renderedListView = settings.ListView
+        // Like the player, on a phone too
+        const listView = effectiveListView(settings)
+        const keepScrollTop = previousScroller && renderedListView === listView ? previousScroller.scrollTop : undefined
+        renderedListView = listView
 
         // New elements per render: a render still in progress writes into the old, detached ones
         container.innerHTML = POPUP_TEMPLATE
@@ -96,6 +100,7 @@ export function createSettingsPreview(container: HTMLElement): SettingsPreview {
         const renderStore = new ProgramDataStore()
         store = renderStore
         renderStore.pluginSettings = settings
+        renderStore.listView = listView
         renderStore.groups = sampleGroups()
         renderStore.type = ItemType.Series
         renderStore.markGroupsFetched()

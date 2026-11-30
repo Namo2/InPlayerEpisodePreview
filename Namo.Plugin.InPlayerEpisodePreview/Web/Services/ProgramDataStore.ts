@@ -4,6 +4,7 @@ import {PreviewItem} from "../Models/PreviewData/PreviewItem";
 import {ItemType} from "../Models/ItemType";
 import {DefaultPluginSettings, PluginSettings} from "../Models/PluginSettings";
 import {DefaultServerSettings, ServerSettings} from "../Models/ServerSettings";
+import {ListView} from "../Models/ListView";
 
 const GROUPS_CACHE_TTL = 5 * 60 * 1000
 
@@ -26,6 +27,8 @@ export class ProgramDataStore {
     // Position of the playing entry in its group. An item can be listed twice.
     // standIn: listed item that counts as playing for an unlisted one, e.g. the stacked video while its part plays
     private _playingEntry: { groupId: string, position: number, standIn?: { itemId: string, forItemId: string } } | null = null
+    // Set on each popup open, fixed while it's open. A rotation can cross the phone size, entries of two views don't mix.
+    private _listView: ListView | null = null
 
     constructor() {
         this._programData = {
@@ -89,6 +92,14 @@ export class ProgramDataStore {
 
     public set pluginSettings(settings: PluginSettings) {
         this._programData.pluginSettings = settings
+    }
+
+    public get listView(): ListView {
+        return this._listView ?? this.pluginSettings.ListView
+    }
+
+    public set listView(view: ListView) {
+        this._listView = view
     }
 
     public get serverSettings(): ServerSettings {

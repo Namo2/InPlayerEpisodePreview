@@ -1,6 +1,6 @@
 import { devices, type Locator, type Page } from '@playwright/test'
 import { flatShowEpisode, versionMovie } from '../lib/media'
-import { indexBaselineOffsets, isSelected, ListView, openPreview } from '../lib/player'
+import { indexBaselineOffsets, isSelected, listEntries, ListView, openPreview } from '../lib/player'
 import { expect, minimalView, test } from '../lib/test'
 
 // test.use in a describe can't take defaultBrowserType, it forces a new worker. All projects run Chromium anyway.
@@ -28,6 +28,14 @@ async function cutOffTitles(page: Page): Promise<string[]> {
     return popup(page).locator('h1.actionSheetTitle, .previewItemTitle .actionSheetItemText').evaluateAll(elements => elements
         .filter(e => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight)
         .map(e => e.textContent!.trim()))
+}
+
+/** Minimal list view: only the playing entry open, ▶ in every title row. Flat Show's season 2 has 4 episodes. */
+async function expectMinimalList(page: Page): Promise<void> {
+    await expect(listEntries(page)).toHaveCount(4)
+    await expect(page.locator('#popupContentContainer .previewListItemContent:not(.hide)')).toHaveCount(1)
+    await expect(page.locator('#popupContentContainer .previewPlayButton')).toHaveCount(4)
+    await expect(page.locator('#popupContentContainer .previewListItem-sideBySide')).toHaveCount(0)
 }
 
 test.describe('phone portrait', () => {
@@ -119,6 +127,20 @@ test.describe('phone portrait', () => {
         await expect(isSelected(page, other)).toBeVisible()
     })
 
+    test('"Use Minimal list view on mobile": Minimal, the open popup keeps it when the window leaves the phone size', async ({ page, jf, pluginConfig }) => {
+        await pluginConfig.set({ ListView: ListView.Normal, MinimalListViewOnMobile: true })
+        const other = await jf.itemId(flatShowEpisode(2, 3))
+        await page.goto('/web/')
+        await jf.play(page, await jf.itemId(flatShowEpisode(2, 2)))
+        await openSettledPreview(page)
+        await expectMinimalList(page)
+
+        // Small tablet turned to landscape: 600px high, no phone. Entries rendered as Minimal still open on a click.
+        await page.setViewportSize({ width: 960, height: 600 })
+        await entry(page, other).click()
+        await expect(isSelected(page, other)).toBeVisible()
+    })
+
     test('alternate versions: select inside the sheet', async ({ page, jf }, testInfo) => {
         await page.goto('/web/')
         await jf.play(page, await jf.itemId(versionMovie))
@@ -162,6 +184,14 @@ test.describe('phone landscape', () => {
             await page.screenshot({ path: testInfo.outputPath(`landscape-${view.toLowerCase()}.png`), scale: 'css' })
         })
     }
+
+    test('"Use Minimal list view on mobile": Minimal', async ({ page, jf, pluginConfig }) => {
+        await pluginConfig.set({ ListView: ListView.Stacked, MinimalListViewOnMobile: true })
+        await page.goto('/web/')
+        await jf.play(page, await jf.itemId(flatShowEpisode(2, 2)))
+        await openSettledPreview(page)
+        await expectMinimalList(page)
+    })
 
     test('alternate versions: select inside the panel', async ({ page, jf }, testInfo) => {
         await page.goto('/web/')

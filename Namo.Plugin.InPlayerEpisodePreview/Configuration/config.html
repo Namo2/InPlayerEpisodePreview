@@ -117,6 +117,14 @@
                         </div>
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label class="emby-checkbox-label">
+                                <input id="minimalListViewOnMobile" is="emby-checkbox" name="minimalListViewOnMobile"
+                                       type="checkbox"/>
+                                <span>Use Minimal list view on mobile</span>
+                            </label>
+                            <div class="fieldDescription">Phones get the Minimal list view, whatever the list view above. Counts as a phone: portrait up to 640px wide, landscape up to 480px high</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
                                 <input id="showWatchProgress" is="emby-checkbox" name="showWatchProgress"
                                        type="checkbox"/>
                                 <span>Show watch progress bar</span>
@@ -301,7 +309,7 @@
                 BlurDescription: 'blurDescription', BlurThumbnail: 'blurThumbnail', OnlyBlurUnwatched: 'onlyBlurUnwatched',
                 ShowWatchedCount: 'showWatchedCount', ShowWatchProgress: 'showWatchProgress', SearchContainingCollections: 'searchContainingCollections',
                 DisplayMovieFolderSiblings: 'displayMovieFolderSiblings', DisplayAdditionalVideoParts: 'displayAdditionalVideoParts',
-                AutoClosePreview: 'autoClosePreview', ShowAlternateVersions: 'showAlternateVersions',
+                AutoClosePreview: 'autoClosePreview', ShowAlternateVersions: 'showAlternateVersions', MinimalListViewOnMobile: 'minimalListViewOnMobile',
             }
             const selects = { ListView: 'listView', WatchCountDisplayMode: 'watchCountDisplayMode', LogLevel: 'logLevel' }
 

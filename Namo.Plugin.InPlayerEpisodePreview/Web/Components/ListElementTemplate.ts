@@ -88,7 +88,7 @@ export class ListElementTemplate extends BaseTemplate {
         // create quick actions
         this.playStateIcon = new PlayStateIconTemplate(this.quickActionContainer, -1, this.item, this.key)
         this.favoriteIcon = new FavoriteIconTemplate(this.quickActionContainer, 0, this.item, this.key)
-        if (!showsAllEntriesOpen(this.programDataStore.pluginSettings.ListView))
+        if (!showsAllEntriesOpen(this.programDataStore.listView))
             this.playIcon = new PlayIconTemplate(this.quickActionContainer, -1, this.item, this.key, this.isPlaying)
     }
 
@@ -115,7 +115,7 @@ export class ListElementTemplate extends BaseTemplate {
 
         const shouldBlur: boolean = !(this.programDataStore.pluginSettings.OnlyBlurUnwatched && this.item.UserData.Played)
 
-        const useSideBySideLayout: boolean = this.programDataStore.pluginSettings.ListView === ListView.Normal
+        const useSideBySideLayout: boolean = this.programDataStore.listView === ListView.Normal
 
         const indexNumber: string = indexNumberHtml(this.item, this.programDataStore.type)
 

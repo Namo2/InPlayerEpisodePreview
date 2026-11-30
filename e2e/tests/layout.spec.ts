@@ -57,6 +57,17 @@ test('Normal (default): all open, title beside the image, playing entry selected
     await expect(page.locator(expanded)).toHaveCount(4)
 })
 
+test('"Use Minimal list view on mobile": a desktop window keeps its list view', async ({ page, jf, pluginConfig }) => {
+    await pluginConfig.set({ MinimalListViewOnMobile: true })
+    await page.goto('/web/')
+    await jf.play(page, await jf.itemId(flatShowEpisode(2, 2)))
+    await openPreview(page)
+
+    await expect(page.locator(expanded)).toHaveCount(4)
+    await expect(page.locator(sideBySide)).toHaveCount(4)
+    await expect(page.locator(anyPlayButton)).toHaveCount(0)
+})
+
 test('Stacked: all open, title above the image', async ({ page, jf, pluginConfig }, testInfo) => {
     await pluginConfig.set({ ListView: ListView.Stacked })
     await page.goto('/web/')

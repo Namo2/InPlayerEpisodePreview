@@ -84,7 +84,7 @@ export class ListElementFactory {
         }
         if (!playingEntry) return
 
-        if (showsAllEntriesOpen(this.programDataStore.pluginSettings.ListView)) {
+        if (showsAllEntriesOpen(this.programDataStore.listView)) {
             document.querySelectorAll('.previewListItemContent.selectedListItem').forEach(element => element.classList.remove('selectedListItem'))
             playingEntry.element.querySelector('.previewListItemContent')?.classList.add('selectedListItem')
         } else {
@@ -99,7 +99,7 @@ export class ListElementFactory {
             e.stopPropagation();
 
             // when every item is already expanded, there's nothing left to toggle
-            if (showsAllEntriesOpen(this.programDataStore.pluginSettings.ListView)) return;
+            if (showsAllEntriesOpen(this.programDataStore.listView)) return;
 
             this.selectItem(renderedElement, itemListElementTemplate);
         });
@@ -107,7 +107,7 @@ export class ListElementFactory {
 
         const itemNode: Element = renderedElement.querySelector('.previewListItemContent');
         const isPlaying = itemListElementTemplate.isPlaying
-        if (showsAllEntriesOpen(this.programDataStore.pluginSettings.ListView)) {
+        if (showsAllEntriesOpen(this.programDataStore.listView)) {
             this.expandItem(itemNode, isPlaying, itemListElementTemplate);
         } else if (isPlaying) {
             this.expandItem(itemNode, true, itemListElementTemplate);

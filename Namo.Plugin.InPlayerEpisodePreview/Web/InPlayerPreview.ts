@@ -19,6 +19,7 @@ import {updateEndTimeDisplay} from "./Components/ItemDetails";
 import {carryPositionOver, getSelectedVersionRunTimeTicks, isPreviewingOtherVersion} from "./Components/VersionSelectTemplate";
 
 import './Styles/Styles.css'
+import './Styles/StylesMobile.css'
 import {createSettingsPreview} from "./SettingsPreview/SettingsPreview";
 
 // The plugin's configuration page renders its preview with the popup's own code

@@ -102,6 +102,22 @@ export const description = (page: Page, itemId: string): Locator => page.locator
 
 export const thumbnail = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewItemImage`)
 
+/** Per entry with an index number: its baseline minus the baseline of the title's first line, in px. 0: same line. */
+export async function indexBaselineOffsets(page: Page): Promise<number[]> {
+    return page.locator('#popupContentContainer .previewItemContainer > .previewItemTitle:not(.previewItemTitle-noIndex)').evaluateAll(titles => {
+        const context = document.createElement('canvas').getContext('2d')!
+        // A text's range rect: the font's ascent above the baseline, its descent below
+        const firstBaseline = (element: Element): number => {
+            const range = document.createRange()
+            range.selectNodeContents(element)
+            const style = getComputedStyle(element)
+            context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+            return range.getClientRects()[0].bottom - context.measureText('0').fontBoundingBoxDescent
+        }
+        return titles.map(title => firstBaseline(title.querySelector(':scope > span')!) - firstBaseline(title.querySelector('.actionSheetItemText')!))
+    })
+}
+
 export const titleCount = (page: Page): Locator =>
     page.locator('#popupFocusContainer .previewPopupTitle .previewGroupWatchedCountText')
 

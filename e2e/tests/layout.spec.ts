@@ -1,5 +1,5 @@
 import { flatShowEpisode, longShowEpisode } from '../lib/media'
-import { isSelected, letLateAnswerArrive, listEntries, ListView, openPreview, playingEntries, scrollList } from '../lib/player'
+import { indexBaselineOffsets, isSelected, letLateAnswerArrive, listEntries, ListView, openPreview, playingEntries, scrollList } from '../lib/player'
 import { expect, test } from '../lib/test'
 
 const expanded = '#popupContentContainer .previewListItemContent:not(.hide)'
@@ -22,6 +22,7 @@ test('Minimal: only the clicked entry is open, title above the image', async ({ 
     await expect(page.locator(sideBySide)).toHaveCount(0)
     await expect(page.locator(titleInColumn)).toHaveCount(0)
     await expect(page.locator(anyPlayButton)).toHaveCount(4)
+    expect((await indexBaselineOffsets(page)).filter(offset => Math.abs(offset) >= 0.5), 'index numbers off the title line').toEqual([])
 
     await page.locator(`.previewItemEntry[data-id="${other}"]`).click()
     await expect(isSelected(page, other)).toBeAttached()
@@ -45,6 +46,7 @@ test('Normal (default): all open, title beside the image, playing entry selected
     await expect(isSelected(page, playing)).toBeAttached()
     await expect(playingEntries(page)).toHaveAttribute('data-id', playing)
     await expect(playingEntries(page)).toHaveCSS('background-color', /^rgba\(\d+, \d+, \d+, 0\.12\)$/)
+    expect((await indexBaselineOffsets(page)).filter(offset => Math.abs(offset) >= 0.5), 'index numbers off the title line').toEqual([])
     await page.screenshot({ path: testInfo.outputPath('side-by-side.png') })
 
     // Nothing left to toggle. A click must not move the selection or collapse anything.
@@ -64,6 +66,7 @@ test('Stacked: all open, title above the image', async ({ page, jf, pluginConfig
     await expect(page.locator(expanded)).toHaveCount(4)
     await expect(page.locator(sideBySide)).toHaveCount(0)
     await expect(page.locator(titleInColumn)).toHaveCount(0)
+    expect((await indexBaselineOffsets(page)).filter(offset => Math.abs(offset) >= 0.5), 'index numbers off the title line').toEqual([])
     await page.screenshot({ path: testInfo.outputPath('stacked.png') })
 })
 

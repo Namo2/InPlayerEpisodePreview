@@ -279,10 +279,7 @@ test('A at 30 s, ▶ B, reopen: A shows its bar, ▶ A resumes there', { tag: mi
     })
 })
 
-const prTvNavigation = 'Comes with PR #101 (gamepad and TV navigation)'
-
 test('a click inside the popup that hits no control keeps it open', async ({ page, jf }) => {
-    test.fail(true, prTvNavigation)
     await page.goto('/web/')
     await jf.play(page, await jf.itemId(testShowEpisode(1, 2)))
     const popup = await openPreview(page)
@@ -294,7 +291,6 @@ test('a click inside the popup that hits no control keeps it open', async ({ pag
 })
 
 test('pressed inside the popup, released outside: the popup stays open', async ({ page, jf }) => {
-    test.fail(true, prTvNavigation)
     await page.goto('/web/')
     const playing = await jf.itemId(testShowEpisode(1, 2))
     await jf.play(page, playing)
@@ -322,7 +318,6 @@ test('Escape keeps the popup open outside the TV layout', async ({ page, jf }) =
 })
 
 test('the OSD stays while the popup is open, hides again once it closed', async ({ page, jf }) => {
-    test.fail(true, prTvNavigation)
     await page.goto('/web/')
     await jf.play(page, await jf.itemId(testShowEpisode(1, 2)))
     await openPreview(page)

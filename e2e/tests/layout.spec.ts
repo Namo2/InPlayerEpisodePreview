@@ -1,6 +1,6 @@
 import { flatShowEpisode, longShowEpisode } from '../lib/media'
 import { indexBaselineOffsets, isSelected, letLateAnswerArrive, listEntries, ListView, openPreview, playingEntries, scrollList } from '../lib/player'
-import { expect, test } from '../lib/test'
+import { expect, minimalView, test } from '../lib/test'
 
 const expanded = '#popupContentContainer .previewListItemContent:not(.hide)'
 const collapsed = '#popupContentContainer .previewListItemContent.hide'
@@ -30,6 +30,24 @@ test('Minimal: only the clicked entry is open, title above the image', async ({ 
     await expect(page.locator(expanded)).toHaveCount(1)
     // Collapsed, the playing entry keeps its highlight
     await expect(playingEntries(page)).toHaveAttribute('data-id', playing)
+})
+
+test('Minimal: the favorite button keeps a closed entry closed', { tag: minimalView }, async ({ page, jf }) => {
+    test.fail(true, 'Comes with PR #101 (gamepad and TV navigation)')
+    const other = await jf.itemId(flatShowEpisode(2, 3))
+    const favorite = `/UserFavoriteItems/${other}?userId=${jf.provision.userId}`
+    await jf.api('DELETE', favorite)
+    await page.goto('/web/')
+    await jf.play(page, await jf.itemId(flatShowEpisode(2, 2)))
+    await openPreview(page)
+
+    try {
+        await page.locator(`.previewItemEntry[data-id="${other}"] .previewFavoriteButton`).click()
+        await expect.poll(async () => (await jf.userData(other)).IsFavorite, { message: 'favorite on the server' }).toBe(true)
+        await expect(page.locator(`.previewItemEntry[data-id="${other}"] .previewListItemContent`)).toBeHidden()
+    } finally {
+        await jf.api('DELETE', favorite)
+    }
 })
 
 test('Normal (default): all open, title beside the image, playing entry selected', async ({ page, jf }, testInfo) => {

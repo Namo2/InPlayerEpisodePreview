@@ -2,7 +2,8 @@ import { type Page } from '@playwright/test'
 import { type Jellyfin, videoState } from '../lib/jellyfin'
 import { longShowEpisode, sharedMovie, testShowEpisode, versionMovie } from '../lib/media'
 import {
-    holdRequests, isSelected, letLateAnswerArrive, listEntries, openPreview, playButton, popupTitle, progressBar, scrollList, showOsd,
+    entryTitle, holdRequests, isSelected, letLateAnswerArrive, listEntries, openPreview, osdBottom, playButton, popupTitle, progressBar, scrollList,
+    showOsd,
 } from '../lib/player'
 import { expect, minimalView, test } from '../lib/test'
 
@@ -276,4 +277,60 @@ test('A at 30 s, ▶ B, reopen: A shows its bar, ▶ A resumes there', { tag: mi
         await expect.poll(async () => (await videoState(page)).time, { message: 'resumed position' }).toBeGreaterThanOrEqual(30)
         expect((await videoState(page)).time).toBeLessThan(45)
     })
+})
+
+const prTvNavigation = 'Comes with PR #101 (gamepad and TV navigation)'
+
+test('a click inside the popup that hits no control keeps it open', async ({ page, jf }) => {
+    test.fail(true, prTvNavigation)
+    await page.goto('/web/')
+    await jf.play(page, await jf.itemId(testShowEpisode(1, 2)))
+    const popup = await openPreview(page)
+    await expect(listEntries(page)).not.toHaveCount(0)
+
+    // Top padding of the popup, above its title
+    await popup.click({ position: { x: 20, y: 3 } })
+    await expect(popup).toBeVisible()
+})
+
+test('pressed inside the popup, released outside: the popup stays open', async ({ page, jf }) => {
+    test.fail(true, prTvNavigation)
+    await page.goto('/web/')
+    const playing = await jf.itemId(testShowEpisode(1, 2))
+    await jf.play(page, playing)
+    const popup = await openPreview(page)
+    const title = (await entryTitle(page, playing).boundingBox())!
+
+    await page.mouse.move(title.x + title.width / 2, title.y + title.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(10, 10, { steps: 5 })
+    await page.mouse.up()
+    await expect(popup).toBeVisible()
+})
+
+// Like jellyfin-web's own popups: Escape is the back button only in the TV layout (tv.spec.ts).
+test('Escape keeps the popup open outside the TV layout', async ({ page, jf }) => {
+    await page.goto('/web/')
+    await jf.play(page, await jf.itemId(testShowEpisode(1, 2)))
+    const popup = await openPreview(page)
+
+    await page.keyboard.press('Escape')
+    // Negative check: a close or a back would come right away.
+    await page.waitForTimeout(1000)
+    await expect(popup).toBeVisible()
+    expect(page.url(), 'still in the player').toMatch(/\/video/)
+})
+
+test('the OSD stays while the popup is open, hides again once it closed', async ({ page, jf }) => {
+    test.fail(true, prTvNavigation)
+    await page.goto('/web/')
+    await jf.play(page, await jf.itemId(testShowEpisode(1, 2)))
+    await openPreview(page)
+    // The OSD hides 3 s after the last key or click, unless a dialog is open at that input. The click's pointerup came before the popup.
+    await page.waitForTimeout(4000)
+    await expect(osdBottom(page)).not.toHaveClass(/videoOsdBottom-hidden/)
+
+    await page.mouse.click(10, 10)
+    await expect(page.locator('#previewPopup')).toHaveCount(0)
+    await expect(osdBottom(page)).toHaveClass(/videoOsdBottom-hidden/, { timeout: 8000 })
 })

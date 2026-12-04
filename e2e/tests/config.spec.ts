@@ -2,7 +2,7 @@ import { type Locator, type Page } from '@playwright/test'
 import { type Jellyfin, pluginId } from '../lib/jellyfin'
 import { testShowEpisode } from '../lib/media'
 import { openPreview, popupTitle } from '../lib/player'
-import { expect, test } from '../lib/test'
+import { expect, test, tvLayout } from '../lib/test'
 
 // The plugin's configuration page in the dashboard. dev is an admin.
 // Changes made on the page get restored after the test: pluginConfig.set({}) arms that.
@@ -302,4 +302,19 @@ test('preview: the title opens the group list, a group shows its entries, the ba
     await groups.filter({ hasText: 'Season 1' }).click()
     await expect(title.locator('h1')).toHaveText('Season 1')
     await expect(sampleEntries(page)).toHaveCount(4)
+})
+
+// The preview renders with the player's list code. In the player, that code moves the focus into the popup in the TV layout.
+test('TV layout: a changed setting keeps the focus in the form', { tag: tvLayout }, async ({ page, pluginConfig }) => {
+    await pluginConfig.set({ ...defaults })
+    await openWithPreview(page)
+    await showTabOf(page, 'showWatchProgress')
+    const checkbox = page.locator('#showWatchProgress')
+
+    await checkbox.focus()
+    await page.keyboard.press('Space')
+    await expect(settingsPreview(page).locator('.itemProgressBar')).toHaveCount(0)
+    // Negative check: the preview renders again after the change, a focus move would come right after.
+    await page.waitForTimeout(1000)
+    await expect(checkbox).toBeFocused()
 })

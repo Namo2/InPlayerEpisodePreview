@@ -52,6 +52,25 @@ export async function openPreview(page: Page): Promise<Locator> {
     return popup
 }
 
+/**
+ * Opens the popup like a remote in the TV layout (tag @tv): the plugin's OSD button gets the focus, then Enter. No mouse moves.
+ * Arrow keys reach the button too, the focus call stands in for them.
+ */
+export async function openPreviewWithRemote(page: Page): Promise<Locator> {
+    const button = page.locator('[data-type="video-osd"]:not(.hide) #popupPreviewButton')
+    // A navigation key shows the OSD in the TV layout. ArrowDown neither seeks nor pauses.
+    await page.keyboard.press('ArrowDown')
+    await expect(button).toBeVisible()
+    await button.focus()
+    await page.keyboard.press('Enter')
+    const popup = page.locator('#popupFocusContainer')
+    await expect(popup).toBeVisible()
+    return popup
+}
+
+/** Bottom bar of the video OSD. jellyfin-web adds videoOsdBottom-hidden when it hides the OSD. */
+export const osdBottom = (page: Page): Locator => page.locator('[data-type="video-osd"]:not(.hide) .videoOsdBottom')
+
 /** For items the plugin must skip. Call once the plugin got its answer for the item's type. */
 export async function expectNoPreviewButton(page: Page): Promise<void> {
     await showOsd(page)
@@ -89,6 +108,9 @@ export const groupEntries = (page: Page): Locator => page.locator('#popupContent
 export const listEntries = (page: Page): Locator => page.locator('#popupContentContainer .previewItemEntry')
 
 export const isSelected = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewListItemContent.selectedListItem`)
+
+/** Title button of an entry. Gets the focus in the TV layout. */
+export const entryTitle = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewItemTitle`)
 
 /** ▶ in the entry's title row. Disabled on the playing entry. */
 export const playButton = (page: Page, itemId: string): Locator => page.locator(`.previewItemEntry[data-id="${itemId}"] .previewPlayButton`)

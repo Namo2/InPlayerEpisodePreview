@@ -15,6 +15,9 @@ export interface PluginConfig {
 /** Tag of a test for the Minimal list view: ▶ in the title row, entries open on click. Default view is Normal. */
 export const minimalView = '@minimal'
 
+/** Tag of a test for jellyfin-web's TV layout: arrow keys move the focus, Escape is the remote's back button. */
+export const tvLayout = '@tv'
+
 export interface ServerConfig {
     /** Merges into the server configuration. The fixture restores the original after the test. */
     set(patch: Record<string, unknown>): Promise<void>
@@ -53,7 +56,7 @@ export const test = base.extend<{
     jf: async ({ baseURL, provision }, use) => use(new Jellyfin(baseURL!, provision)),
     // The plugin catches most of its errors, logs them and goes on. A test that checks something else would pass, so this check runs on all of them.
     // pluginConfig first: it sets the view of a @minimal test before a beforeEach loads the page.
-    page: async ({ page, jf, cinemaMode, allowedPluginErrors, pluginConfig: _ }, use) => {
+    page: async ({ page, jf, cinemaMode, allowedPluginErrors, pluginConfig: _ }, use, testInfo) => {
         trackRequests(page)
         const errors: string[] = []
         page.on('console', message => {
@@ -69,6 +72,8 @@ export const test = base.extend<{
         // else every play from the start gets a pre-roll intro first (Local Intros).
         await page.addInitScript(({ userIds, value }) => userIds.forEach(id => localStorage.setItem(`${id}-enableCinemaMode`, value)),
             { userIds: Object.values(jf.provision.userIds), value: String(cinemaMode) })
+        // jellyfin-web reads the layout once at startup (layoutManager.init), same key on 10.10, 10.11 and Jellyfin v12.
+        if (testInfo.tags.includes(tvLayout)) await page.addInitScript(() => localStorage.setItem('layout', 'tv'))
         await use(page)
 
         expect(errors.filter(error => !allowedPluginErrors.some(allowed => allowed.test(error))), 'plugin errors in the browser').toEqual([])

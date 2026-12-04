@@ -138,6 +138,11 @@
 .previewItemImageCard {
     max-width: 30%;
 }
+/* jellyfin-web 10.10 shows the overlay on hover only. Remote focus on the start button needs it too, like 10.11. */
+.previewItemImageCard:focus-within .previewCardOverlay,
+.previewCardOverlay:focus-within .previewStartButton {
+    opacity: 1;
+}
 .previewItemContentRow {
     align-items: flex-start;
 }

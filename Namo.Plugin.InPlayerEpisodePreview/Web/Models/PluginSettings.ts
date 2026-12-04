@@ -1,7 +1,7 @@
 import {ItemType} from "./ItemType";
 import {WatchCountDisplayMode} from "./WatchCountDisplayMode";
 import {LogLevel} from "./LogLevel";
-import {ExpandedItemLayout} from "./ExpandedItemLayout";
+import {ListView} from "./ListView";
 
 export type PluginSettings = {
     EnabledItemTypes: ItemType[],
@@ -14,11 +14,12 @@ export type PluginSettings = {
     DisplayMovieFolderSiblings: boolean,
     OnlyBlurUnwatched: boolean,
     ShowWatchProgress: boolean,
-    ExpandAllItems: boolean,
-    ExpandedItemLayout: ExpandedItemLayout,
+    ListView: ListView,
+    MinimalListViewOnMobile: boolean,
     AutoClosePreview: boolean,
     ShowAlternateVersions: boolean,
     LogLevel: LogLevel,
+    DisablePlayQueue: boolean,
 }
 
 export const DefaultPluginSettings: PluginSettings = {
@@ -32,9 +33,10 @@ export const DefaultPluginSettings: PluginSettings = {
     DisplayMovieFolderSiblings: false,
     OnlyBlurUnwatched: false,
     ShowWatchProgress: true,
-    ExpandAllItems: false,
-    ExpandedItemLayout: ExpandedItemLayout.Default,
+    ListView: ListView.Normal,
+    MinimalListViewOnMobile: false,
     AutoClosePreview: true,
     ShowAlternateVersions: true,
     LogLevel: LogLevel.Information,
+    DisablePlayQueue: false,
 }

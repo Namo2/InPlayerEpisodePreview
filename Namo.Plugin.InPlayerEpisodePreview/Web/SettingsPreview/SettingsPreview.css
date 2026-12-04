@@ -1,0 +1,69 @@
+/* Popup in the flow of the settings page, not fixed over the video. Player width while the column has room. */
+.previewSettingsPreview .previewSettingsStage {
+    position: relative;
+    padding: 1em;
+    border-radius: 0.3em;
+    overflow: hidden;
+    background-size: cover;
+    background-position: center;
+}
+/* Dims the scene like the video in the player. jellyfin-web makes it fixed and full-screen, on top of everything, with !important. */
+.previewSettingsPreview .dialogBackdrop {
+    position: absolute !important;
+    z-index: 0 !important;
+}
+/* jellyfin-web gives it contain: strict, full-screen and fixed. Size and paint containment would hide the popup. */
+.previewSettingsPreview .dialogContainer {
+    position: static;
+    display: block;
+    z-index: auto;
+    contain: none;
+    overflow: visible;
+}
+/* .dialog limits the popup to 90 % of the dialogContainer. In the player that container fills the window.
+   No open animation: every change of a setting renders a new popup. */
+.previewSettingsPreview .previewPopup {
+    animation: none;
+    position: relative;
+    left: auto;
+    bottom: auto;
+    width: min(48vw, 100%);
+    max-width: 90vw;
+    max-height: 90vh;
+    margin: 0;
+    z-index: 1;
+}
+
+/* jellyfin-web rules that a fresh dashboard page doesn't load. Same values as in the player on 10.10, 10.11 and 12.
+   mediainfo: only the player loads them. Progress bar: only the player of 10.10. */
+.previewSettingsPreview .mediaInfoItem {
+    padding: 0;
+}
+[dir="ltr"] .previewSettingsPreview .mediaInfoItem {
+    margin: 0 1em 0 0;
+}
+[dir="ltr"] .previewSettingsPreview .mediaInfoItem:last-child {
+    margin-right: 0;
+}
+[dir="rtl"] .previewSettingsPreview .mediaInfoItem {
+    margin: 0 0 0 1em;
+}
+[dir="rtl"] .previewSettingsPreview .mediaInfoItem:last-child {
+    margin-left: 0;
+}
+.previewSettingsPreview .itemProgressBar {
+    background: rgba(51, 51, 51, 0.8);
+    height: 0.28em;
+    position: relative;
+}
+.previewSettingsPreview .itemProgressBarForeground {
+    bottom: 0;
+    position: absolute;
+    top: 0;
+}
+[dir="ltr"] .previewSettingsPreview .itemProgressBarForeground {
+    left: 0;
+}
+[dir="rtl"] .previewSettingsPreview .itemProgressBarForeground {
+    right: 0;
+}

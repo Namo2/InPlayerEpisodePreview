@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using Jellyfin.Data.Enums;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Playlists;
 using MediaBrowser.Model.Entities;
 using Namo.Plugin.InPlayerEpisodePreview.Api.DTOs;
 using Namo.Plugin.InPlayerEpisodePreview.Configuration;
@@ -11,15 +13,62 @@ namespace Namo.Plugin.InPlayerEpisodePreview.Services;
 /// <summary>
 /// Caches folder children and builds PreviewGroups/played-counts for the folder-based grouping path (Playlists, BoxSets and plain video folders).
 /// </summary>
-public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManager userDataManager)
+public class FolderPreviewService
 {
     private static PluginConfiguration Config => InPlayerEpisodePreviewPlugin.Instance!.Configuration;
+
+    private readonly ILibraryManager _libraryManager;
+    private readonly IUserDataManager _userDataManager;
 
     private readonly ConcurrentDictionary<(Guid FolderId, Guid UserId), (DateTime CachedAt, List<BaseItem> Children)> _folderChildrenCache = new();
 
     private readonly ConcurrentDictionary<Guid, (DateTime CachedAt, List<Folder> Collections)> _collectionsCache = new();
 
     private static readonly TimeSpan FolderChildrenCacheTtl = TimeSpan.FromMinutes(5);
+
+    public FolderPreviewService(ILibraryManager libraryManager, IUserDataManager userDataManager)
+    {
+        _libraryManager = libraryManager;
+        _userDataManager = userDataManager;
+        _userDataManager.UserDataSaved += OnUserDataSaved;
+        _libraryManager.ItemAdded += OnLibraryItemChanged;
+        _libraryManager.ItemUpdated += OnLibraryItemChanged;
+        _libraryManager.ItemRemoved += OnLibraryItemChanged;
+    }
+
+    /// <summary>
+    /// Drops the cached lists the changed item can be in, so that new, edited and deleted items show up
+    /// </summary>
+    private void OnLibraryItemChanged(object? sender, ItemChangeEventArgs e)
+    {
+        if (e.Item is BoxSet or Playlist)
+        {
+            _collectionsCache.Clear();
+            foreach (var key in _folderChildrenCache.Keys)
+            {
+                if (key.FolderId == e.Item.Id)
+                    _folderChildrenCache.TryRemove(key, out _);
+            }
+
+            return;
+        }
+
+        // A season lists episodes of other seasons too, e.g. specials. A video can be in any collection or playlist.
+        if (e.Item is Video or Folder)
+            _folderChildrenCache.Clear();
+    }
+
+    /// <summary>
+    /// Drops cached children lists that hold the saved item, so that included userdata won't be stale on Jellyfin v12 servers
+    /// </summary>
+    private void OnUserDataSaved(object? sender, UserDataSaveEventArgs e)
+    {
+        foreach (var (key, cached) in _folderChildrenCache)
+        {
+            if (key.UserId == e.UserId && cached.Children.Any(c => c.Id == e.Item.Id))
+                _folderChildrenCache.TryRemove(key, out _);
+        }
+    }
 
     /// <summary>
     /// Counts how many of the given items are marked played for <paramref name="user"/>
@@ -37,7 +86,7 @@ public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManag
         foreach (var item in items)
         {
             totalCount++;
-            var userData = userDataManager.GetUserData(user, item);
+            var userData = _userDataManager.GetUserData(user, item);
             bool played = userData?.Played ?? false;
             if (played)
                 playedCount++;
@@ -53,10 +102,12 @@ public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManag
     /// <summary>
     /// Like <see cref="GetWatchStats"/>, but counts additional video parts as their own entries, matching the listed items
     /// </summary>
-    public WatchStats GetVideoWatchStats(IEnumerable<Video> videos, User user)
-        => GetWatchStats(ExpandAdditionalParts(videos, user).Select(v => (BaseItem)v.Item), user);
+    public WatchStats GetListedWatchStats(IEnumerable<BaseItem> items, User user)
+        => GetWatchStats(ExpandAdditionalParts(items, user).Select(e => e.Item), user);
 
     /// <summary>
+    /// Returns the groups of a folder with videos: its subfolders, or else the folder and its siblings.
+    /// A library root has no siblings. Above it are the user views of all libraries, with other ids.
     /// </summary>
     public List<PreviewGroup> GetFolderGroups(Folder folder, User user)
     {
@@ -64,11 +115,13 @@ public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManag
         if (ownChildren.OfType<Folder>().Any())
             return BuildFolderGroups(ownChildren, folder.Id, user);
 
-        if (folder.GetParent() is Folder parent)
+        if (!folder.IsTopParent && folder.GetParent() is Folder parent)
             return BuildFolderGroups(GetCachedFolderChildren(parent, user), parent.Id, user);
 
-        var stats = GetVideoWatchStats(ownChildren.OfType<Video>(), user);
-        return [new PreviewGroup(folder.Id, folder.Name, 0, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks)];
+        // Physical library folder has the name of its path, not of the library.
+        var name = _libraryManager.GetCollectionFolders(folder).FirstOrDefault()?.Name ?? folder.Name;
+        var stats = GetListedWatchStats(ownChildren.OfType<Video>(), user);
+        return [new PreviewGroup(folder.Id, name, 0, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks)];
     }
 
     /// <summary>
@@ -85,14 +138,14 @@ public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManag
             if (videosInSubfolder.Count == 0)
                 continue;
 
-            var subfolderStats = GetVideoWatchStats(videosInSubfolder, user);
+            var subfolderStats = GetListedWatchStats(videosInSubfolder, user);
             groups.Add(new PreviewGroup(subfolder.Id, subfolder.Name, groups.Count, subfolderStats.PlayedItemCount, subfolderStats.TotalItemCount, subfolderStats.PlayedRuntimeTicks, subfolderStats.TotalRuntimeTicks));
         }
 
         List<Video> looseVideos = [..children.OfType<Video>()];
         if (looseVideos.Count > 0)
         {
-            var looseStats = GetVideoWatchStats(looseVideos, user);
+            var looseStats = GetListedWatchStats(looseVideos, user);
             groups.Add(new PreviewGroup(looseVideosGroupId, "Videos", groups.Count, looseStats.PlayedItemCount, looseStats.TotalItemCount, looseStats.PlayedRuntimeTicks, looseStats.TotalRuntimeTicks));
         }
 
@@ -111,7 +164,7 @@ public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManag
             if (children.All(c => c.Id != movie.Id))
                 continue;
 
-            var stats = GetWatchStats(children, user);
+            var stats = GetListedWatchStats(children, user);
             groups.Add(new PreviewGroup(collection.Id, collection.Name, groups.Count, stats.PlayedItemCount, stats.TotalItemCount, stats.PlayedRuntimeTicks, stats.TotalRuntimeTicks));
         }
 
@@ -125,12 +178,12 @@ public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManag
     {
         if (_collectionsCache.TryGetValue(user.Id, out var cached) && DateTime.UtcNow - cached.CachedAt < FolderChildrenCacheTtl)
             return cached.Collections;
-
-        List<Folder> collections = [..libraryManager.QueryItems(new InternalItemsQuery(user)
+        
+        List<Folder> collections = [.._libraryManager.QueryItems(new InternalItemsQuery(user)
         {
             IncludeItemTypes = [BaseItemKind.BoxSet, BaseItemKind.Playlist],
             Recursive = true
-        }).Items.OfType<Folder>()];
+        }).Items.OfType<Folder>().Where(c => c.IsVisibleStandalone(user))];
 
         _collectionsCache[user.Id] = (DateTime.UtcNow, collections);
         return collections;
@@ -149,14 +202,18 @@ public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManag
     /// isn't available everywhere, access is checked here instead via BaseItem.IsVisible(User), which
     /// has the same public signature on all three targeted versions.
     /// </remarks>
-    public List<(Video Item, Video? Owner)> ExpandAdditionalParts(IEnumerable<Video> videos, User user)
+    public List<(BaseItem Item, Video? Owner)> ExpandAdditionalParts(IEnumerable<BaseItem> items, User user)
     {
-        List<(Video, Video?)> result = [];
-        foreach (var video in videos)
+        // Parts cost a query per stacked video
+        if (!Config.DisplayAdditionalVideoParts)
+            return [..items.Select(item => (item, (Video?)null))];
+
+        List<(BaseItem, Video?)> result = [];
+        foreach (var item in items)
         {
-            result.Add((video, null));
-            if (Config.DisplayAdditionalVideoParts && video.IsStacked)
-                result.AddRange(video.GetAdditionalParts().Where(part => part.IsVisible(user)).Select(part => (part, (Video?)video)));
+            result.Add((item, null));
+            if (item is Video { IsStacked: true } video)
+                result.AddRange(video.GetAdditionalParts().Where(part => part.IsVisible(user)).Select(part => ((BaseItem)part, (Video?)video)));
         }
 
         return result;
@@ -176,7 +233,43 @@ public class FolderPreviewService(ILibraryManager libraryManager, IUserDataManag
                 .GetChildren(user, true, new InternalItemsQuery(user))
                 .Where(c => Config.DisplayMissingEpisodes || c.LocationType != LocationType.Virtual)
         ];
+        if (folder is Playlist playlist)
+            children = WithPlaylistCopies(playlist, children);
+
+        children = WithCurrentInstances(children);
         _folderChildrenCache[key] = (DateTime.UtcNow, children);
         return children;
+    }
+
+    /// <summary>
+    /// Lists the playlist's entries in playlist order, an item as often as the playlist holds it.
+    /// Jellyfin v12 keeps duplicates in a playlist, GetChildren lists each item once.
+    /// Same list as Jellyfin's /Playlists/{id}/Items. Only items in <paramref name="children"/> count, they passed the user's access check.
+    /// </summary>
+    private static List<BaseItem> WithPlaylistCopies(Playlist playlist, List<BaseItem> children)
+    {
+        var childrenById = children.DistinctBy(c => c.Id).ToDictionary(c => c.Id);
+        return [
+            .. playlist.GetManageableItems()
+                .Select(entry => entry.Item2)
+                .Where(item => item is not null && childrenById.ContainsKey(item.Id))
+                .Select(item => childrenById[item.Id])
+        ];
+    }
+
+    /// <summary>
+    /// Replaces non-folder items with new instances from the database.
+    /// Or else there can be stale data for Jellyfin v12 servers
+    /// </summary>
+    private List<BaseItem> WithCurrentInstances(List<BaseItem> items)
+    {
+        Guid[] ids = [..items.Where(i => !i.IsFolder).Select(i => i.Id).Distinct()];
+        if (ids.Length == 0)
+            return items;
+
+        var currentById = _libraryManager
+            .GetItemList(new InternalItemsQuery { ItemIds = ids })
+            .ToDictionary(i => i.Id);
+        return [..items.Select(i => currentById.GetValueOrDefault(i.Id, i))];
     }
 }

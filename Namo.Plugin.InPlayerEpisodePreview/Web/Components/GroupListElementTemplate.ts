@@ -2,6 +2,7 @@ import {BaseTemplate} from "./BaseTemplate";
 import {Group} from "../Models/PreviewData/Group";
 import {renderWatchedCountInnerHtml} from "../Models/PreviewData/WatchProgress";
 import {WatchCountDisplayMode} from "../Models/WatchCountDisplayMode";
+import {escapeHtml} from "../Services/Html";
 import {onBackCommand} from "../Services/JellyfinWeb";
 
 export class GroupListElementTemplate extends BaseTemplate {
@@ -20,7 +21,7 @@ export class GroupListElementTemplate extends BaseTemplate {
                 <button class="listItem previewItemTitle previewGroupListItemTitle" type="button">
                     <span class="${this.isCurrentGroup ? "material-icons check" : ""}"></span>
                     <div class="listItemBody actionsheetListItemBody">
-                        <span class="actionSheetItemText">${this.group.groupName}</span>
+                        <span class="actionSheetItemText">${escapeHtml(this.group.groupName)}</span>
                     </div>
                     ${this.showWatchedCount ? `<div class="previewGroupWatchedCount">${renderWatchedCountInnerHtml(this.group, this.watchCountDisplayMode)}</div>` : ''}
                 </button>

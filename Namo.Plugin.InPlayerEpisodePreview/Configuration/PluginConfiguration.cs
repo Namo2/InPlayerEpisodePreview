@@ -75,15 +75,15 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool ShowWatchProgress { get; set; } = true;
 
     /// <summary>
-    /// Whether to show every list item's details expanded by default, instead of requiring a click to reveal them.
+    /// How the list shows its entries: all open side by side, all open stacked, or collapsed.
+    /// Installs from before 3.0.0 get their old view, see <see cref="InPlayerEpisodePreviewPlugin"/>.
     /// </summary>
-    public bool ExpandAllItems { get; set; } = false;
+    public int ListView { get; set; } = (int)Namo.Plugin.InPlayerEpisodePreview.Configuration.ListView.Normal;
 
     /// <summary>
-    /// How an item's title, details and description are arranged when expanded.
-    /// Only takes effect while <see cref="ExpandAllItems"/> is on.
+    /// Whether phones get the Minimal list view, whatever <see cref="ListView"/> is.
     /// </summary>
-    public int ExpandedItemLayout { get; set; } = (int)Namo.Plugin.InPlayerEpisodePreview.Configuration.ExpandedItemLayout.SideBySide;
+    public bool MinimalListViewOnMobile { get; set; } = false;
 
     /// <summary>
     /// The minimum level of logs the frontend writes to the browser console

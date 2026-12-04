@@ -5,7 +5,7 @@ import {DialogContainerTemplate} from "./Components/DialogContainerTemplate";
 import {PlaybackHandler} from "./Services/PlaybackHandler";
 import {ListElementFactory} from "./ListElementFactory";
 import {PopupTitleTemplate} from "./Components/PopupTitleTemplate";
-import {adjustWatchedCount, DataFetcher, cycleWatchedCountMode, updateBlurDom} from "./Services/DataFetcher";
+import {adjustWatchedCount, DataFetcher, cycleWatchedCountMode, updateEntryBlurDom, updateEntryProgressDom} from "./Services/DataFetcher";
 import {ItemType} from "./Models/ItemType";
 import {PluginSettings} from "./Models/PluginSettings";
 import {ServerSettings} from "./Models/ServerSettings";
@@ -14,11 +14,17 @@ import {Group, UNKNOWN_WATCHED_COUNT} from "./Models/PreviewData/Group";
 import {GroupItemsResult} from "./Models/PreviewData/GroupItemsResult";
 import {PreviewItem} from "./Models/PreviewData/PreviewItem";
 import {activateSpinner, spinnerHtml} from "./Components/Spinner";
-import {setItemOverlayActive, updateItemProgressDom} from "./Components/ListElementTemplate";
+import {getAllEntries, getItemEntries} from "./Components/ListEntries";
 import {updateEndTimeDisplay} from "./Components/ItemDetails";
 import {carryPositionOver, getSelectedVersionRunTimeTicks, isPreviewingOtherVersion} from "./Components/VersionSelectTemplate";
 
 import './Styles/Styles.css'
+import './Styles/StylesMobile.css'
+import {createSettingsPreview} from "./SettingsPreview/SettingsPreview";
+import {effectiveListView} from "./Services/MobileLayout";
+
+// The plugin's configuration page renders its preview with the popup's own code
+;(window as unknown as { InPlayerEpisodePreview: object }).InPlayerEpisodePreview = { createSettingsPreview }
 
 // init services and helpers
 const logger: Logger = new Logger()
@@ -26,7 +32,7 @@ const programDataStore: ProgramDataStore = new ProgramDataStore()
 const playbackHandler: PlaybackHandler = new PlaybackHandler(logger)
 const listElementFactory = new ListElementFactory(playbackHandler, programDataStore, logger)
 
-const collectionsByItemId = new Map<string, Promise<Group[]>>()
+const collectionsByUserAndItem = new Map<string, Promise<Group[]>>()
 
 async function fetchContainingCollections(itemId: string): Promise<Group[]> {
     const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.CONTAINING_COLLECTIONS}`
@@ -51,10 +57,11 @@ async function fetchContainingCollections(itemId: string): Promise<Group[]> {
 }
 
 function getContainingCollections(itemId: string): Promise<Group[]> {
-    let promise = collectionsByItemId.get(itemId)
+    const key = `${ApiClient.getCurrentUserId()}:${itemId}`
+    let promise = collectionsByUserAndItem.get(key)
     if (!promise) {
         promise = fetchContainingCollections(itemId)
-        collectionsByItemId.set(itemId, promise)
+        collectionsByUserAndItem.set(key, promise)
     }
     return promise
 }
@@ -73,6 +80,7 @@ function initialize() {
         .then((config: PluginSettings) => {
             programDataStore.pluginSettings = config
             logger.setLogLevel(config.LogLevel)
+            logger.info("InPlayerEpisodePreview initialized")
         })
         .catch((ex: unknown) => logger.error("Couldn't load plugin settings, falling back to defaults", ex))
 
@@ -80,8 +88,6 @@ function initialize() {
     ApiClient.ajax({ type: 'GET', url: serverSettingsUrl, dataType: 'json' })
         .then((config: ServerSettings) => programDataStore.serverSettings = config)
         .catch((ex: unknown) => logger.error("Couldn't load server settings, falling back to defaults", ex))
-
-    logger.info("InPlayerEpisodePreview initialized")
 }
 initialize()
 
@@ -134,6 +140,7 @@ let itemSwitchObserver: MutationObserver | null = null
 
 function onVideoEmptied(): void {
     lastTrackedPositionSecond = -1
+    programDataStore.playingItemStopped = true
     itemSwitchObserver?.disconnect()
     pendingItemSwitchButton = getActiveRatingButton()
     if (!pendingItemSwitchButton) return
@@ -146,6 +153,15 @@ function stopWaitingForItemSwitch(): void {
     itemSwitchObserver?.disconnect()
     itemSwitchObserver = null
     pendingItemSwitchButton = null
+}
+
+function setPlayingItem(itemId: string): void {
+    const previousItemId = programDataStore.activeMediaSourceId
+    if (itemId === previousItemId) return
+
+    programDataStore.activeMediaSourceId = itemId
+    programDataStore.followPlayingItem(itemId)
+    listElementFactory.onPlayingItemChanged()
 }
 
 let lastTrackedPositionSecond: number = -1
@@ -163,11 +179,11 @@ function onVideoTimeUpdate(this: HTMLVideoElement): void {
     const itemId = getLatestUserRatingItemId()
     if (!itemId) return
 
-    if (itemId !== programDataStore.activeMediaSourceId) {
-        const previousItemId = programDataStore.activeMediaSourceId
-        programDataStore.activeMediaSourceId = itemId
-        setItemOverlayActive(previousItemId, false)
-        setItemOverlayActive(itemId, true)
+    setPlayingItem(itemId)
+    // First position after a stop. Timeupdates of the old video before its stop don't count.
+    if (programDataStore.playingItemStopped) {
+        programDataStore.playingItemStopped = false
+        programDataStore.restartingItemId = null
     }
 
     const item = programDataStore.getItemById(itemId)
@@ -175,8 +191,9 @@ function onVideoTimeUpdate(this: HTMLVideoElement): void {
 
     const positionTicks = this.currentTime * 10_000_000
     const playedPercentage = (positionTicks / item.RunTimeTicks) * 100
-
-    const played = item.UserData.Played || playedPercentage >= programDataStore.serverSettings.MaxResumePct
+    
+    const isCountLoaded = programDataStore.groups.find(g => g.items.some(i => i.Id === itemId))?.playedItemCount !== UNKNOWN_WATCHED_COUNT
+    const played = item.UserData.Played || (isCountLoaded && playedPercentage >= programDataStore.serverSettings.MaxResumePct)
     const updatedItem: PreviewItem = {
         ...item,
         UserData: {
@@ -187,41 +204,49 @@ function onVideoTimeUpdate(this: HTMLVideoElement): void {
         }
     }
     programDataStore.updateItem(updatedItem)
-    
-    if (isPreviewingOtherVersion(itemId)) {
-        const previewedItem = carryPositionOver({ ...updatedItem, RunTimeTicks: getSelectedVersionRunTimeTicks(itemId) ?? updatedItem.RunTimeTicks }, positionTicks)
-        updateItemProgressDom(itemId, previewedItem.UserData.PlayedPercentage)
-        updateEndTimeDisplay(previewedItem)
-    } else {
-        updateItemProgressDom(itemId, playedPercentage)
-        updateEndTimeDisplay(updatedItem)
-        if (played !== item.UserData.Played) updateBlurDom(programDataStore, itemId, played)
+
+    for (const entry of getItemEntries(itemId)) {
+        if (isPreviewingOtherVersion(entry)) {
+            const previewedItem = carryPositionOver({ ...updatedItem, RunTimeTicks: getSelectedVersionRunTimeTicks(entry) ?? updatedItem.RunTimeTicks }, positionTicks)
+            updateEntryProgressDom(programDataStore, entry, previewedItem.UserData.PlayedPercentage)
+            updateEndTimeDisplay(entry, previewedItem)
+            continue
+        }
+
+        updateEntryProgressDom(programDataStore, entry, playedPercentage)
+        updateEndTimeDisplay(entry, updatedItem)
+        if (played !== item.UserData.Played)
+            updateEntryBlurDom(programDataStore, entry, played)
     }
     adjustWatchedCount(programDataStore, item, item.UserData.Played, played, item.UserData.PlaybackPositionTicks, positionTicks)
 }
 
 function onVideoRateChange(): void {
-    document.querySelectorAll<HTMLElement>('.endsAt[data-item-id]').forEach(element => {
-        const item = programDataStore.getItemById(element.dataset.itemId)
-        if (!item) return
-        updateEndTimeDisplay(isPreviewingOtherVersion(item.Id)
-            ? carryPositionOver({ ...item, RunTimeTicks: getSelectedVersionRunTimeTicks(item.Id) ?? item.RunTimeTicks }, item.UserData.PlaybackPositionTicks)
+    for (const entry of getAllEntries()) {
+        const item = programDataStore.getItemById(entry.dataset.id)
+        if (!item) continue
+        updateEndTimeDisplay(entry, isPreviewingOtherVersion(entry)
+            ? carryPositionOver({ ...item, RunTimeTicks: getSelectedVersionRunTimeTicks(entry) ?? item.RunTimeTicks }, item.UserData.PlaybackPositionTicks)
             : item)
-    })
+    }
 }
 
 // Tracks which BoxSet/Playlist details page (if any) was visited immediately before navigating into playback
 const DETAILS_ROUTE_PATH: string = '/details'
-const DASHBOARD_ROUTE_PATH: string = '/home'
+// 10.10 home route: home.html. 10.11+: home.
+const DASHBOARD_ROUTE_PATHS: string[] = ['/home', '/home.html']
 const collectionLikeItemTypes: Set<ItemType> = new Set([ItemType.BoxSet, ItemType.Playlist])
 let pendingSourceCollectionId: string = null
 const EMPTY_GUID = '00000000-0000-0000-0000-000000000000'
 
 function recordSourceCollection(collectionId: string): void {
     programDataStore.invalidateGroupsCache()
+    
+    const userId = ApiClient.getCurrentUserId()
+    if (!userId) return
 
     const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.SET_SOURCE_COLLECTION}`
-        .replace('{userId}', ApiClient.getCurrentUserId())
+        .replace('{userId}', userId)
         .replace('{deviceId}', ApiClient.deviceId())
         .replace('{collectionId}', collectionId))
     ApiClient.ajax({type: 'GET', url}).catch((ex: unknown) => logger.error("Couldn't record source collection for playback session", ex))
@@ -235,21 +260,15 @@ function captureSourceCollection(currentRoutePath: string): void {
     const [currentPath, currentQuery] = currentRoutePath.split('?')
     const previousPath = previousRoutePath?.split('?')[0]
 
-    if (currentPath === DASHBOARD_ROUTE_PATH) {
+    if (DASHBOARD_ROUTE_PATHS.includes(currentPath)) {
         pendingSourceCollectionId = null
         clearSourceCollection()
         return
     }
 
     if (currentPath === DETAILS_ROUTE_PATH) {
-        const detailsId = new URLSearchParams(currentQuery ?? '').get('id')
-        pendingSourceCollectionId = null
-        if (!detailsId) return
-
-        ApiClient.getItem(ApiClient.getCurrentUserId(), detailsId).then((item) => {
-            const itemType: ItemType = ItemType[item.Type as unknown as keyof typeof ItemType]
-            pendingSourceCollectionId = collectionLikeItemTypes.has(itemType) ? detailsId : null
-        })
+        // No type lookup: playback can start before its answer. Server keeps only a Playlist/BoxSet.
+        pendingSourceCollectionId = new URLSearchParams(currentQuery ?? '').get('id')
         return
     }
 
@@ -266,26 +285,11 @@ function captureSourceCollection(currentRoutePath: string): void {
 // Retrieve the current collection/playlist id through a play action on a card the same way as hellyfin does it itself
 // https://github.com/jellyfin/jellyfin-web/blob/release-10.11.z/src/components/shortcuts.js#L216
 const PLAYBACK_TRIGGER_ACTIONS: Set<string> = new Set(['play', 'resume', 'playallfromhere'])
-function onDocumentClickCapture(event: MouseEvent): void {
-    // Cycle group stat display mode
-    const watchedCountElement = (event.target as HTMLElement)?.closest?.<HTMLElement>('#previewPopup .previewGroupWatchedCount')
-    if (watchedCountElement) {
-        event.stopPropagation()
-        const groupElement = watchedCountElement.closest<HTMLElement>('[id^="group-"]')
-        const group = groupElement ? programDataStore.groups.find(g => `group-${g.groupId}` === groupElement.id) : programDataStore.activeGroup
-        if (group) cycleWatchedCountMode(programDataStore, watchedCountElement, group)
-        return
-    }
+// Card menu and play menu open an action sheet outside the card. Its entries carry the command in data-id, no data-action.
+const CARD_MENU_ACTIONS: Set<string> = new Set(['menu', 'playmenu'])
+let menuCard: HTMLElement | null = null
 
-    // Only capture native events and ignore any from the Preview List
-    if ((event.target as HTMLElement)?.closest?.('#previewPopup')) return
-
-    const actionElement = (event.target as HTMLElement)?.closest?.('[data-action]') as HTMLElement | null
-    if (!actionElement || !PLAYBACK_TRIGGER_ACTIONS.has(actionElement.getAttribute('data-action'))) return
-
-    const card = actionElement.closest('[data-id]') as HTMLElement | null
-    if (!card) return
-
+function captureSourceFromCard(card: HTMLElement): void {
     const childOfCollectionId = card.getAttribute('data-collectionid') ?? card.getAttribute('data-playlistid')
     if (childOfCollectionId) {
         recordSourceCollection(childOfCollectionId)
@@ -298,10 +302,48 @@ function onDocumentClickCapture(event: MouseEvent): void {
         recordSourceCollection(cardId)
         return
     }
-    
+
     clearSourceCollection()
 }
+
+function onDocumentClickCapture(event: MouseEvent): void {
+    // Cycle group stat display mode
+    const watchedCountElement = (event.target as HTMLElement)?.closest?.<HTMLElement>('#previewPopup .previewGroupWatchedCount')
+    if (watchedCountElement) {
+        event.stopPropagation()
+        const groupElement = watchedCountElement.closest<HTMLElement>('[id^="group-"]')
+        const group = groupElement ? programDataStore.groups.find(g => `group-${g.groupId}` === groupElement.id) : programDataStore.activeGroup
+        if (group) cycleWatchedCountMode(programDataStore, watchedCountElement, group)
+        return
+    }
+
+    // Only capture native events and ignore any from the Preview List or the settings preview
+    if ((event.target as HTMLElement)?.closest?.('#previewPopup, .previewSettingsPreview')) return
+
+    const menuItem = (event.target as HTMLElement)?.closest?.<HTMLElement>('.actionSheetMenuItem[data-id]')
+    if (menuItem) {
+        if (menuCard && PLAYBACK_TRIGGER_ACTIONS.has(menuItem.getAttribute('data-id'))) captureSourceFromCard(menuCard)
+        menuCard = null
+        return
+    }
+
+    // Handle playlist cards without the data-action attribute
+    const cardPlayButton = (event.target as HTMLElement)?.closest?.<HTMLElement>('.cardOverlayFab-primary')
+    const actionElement = cardPlayButton ?? (event.target as HTMLElement)?.closest?.<HTMLElement>('[data-action]')
+    const action = cardPlayButton ? 'resume' : actionElement?.getAttribute('data-action')
+    const card = actionElement?.closest<HTMLElement>('[data-id]')
+    // Any other click closes a menu that is open
+    menuCard = CARD_MENU_ACTIONS.has(action) ? card : null
+    if (!card || !PLAYBACK_TRIGGER_ACTIONS.has(action)) return
+
+    captureSourceFromCard(card)
+}
 document.addEventListener('click', onDocumentClickCapture, true)
+
+// Right-click on a card opens its card menu (emby-itemscontainer)
+document.addEventListener('contextmenu', (event: MouseEvent): void => {
+    menuCard = (event.target as HTMLElement)?.closest?.<HTMLElement>('[data-id]') ?? null
+}, true)
 
 function viewShowEventHandler(): void {
     const currentRoutePath: string = getLocationPath()
@@ -337,8 +379,15 @@ function viewShowEventHandler(): void {
     function loadVideoView(): void {
         logger.debug("Loading video view")
 
+        // New playback can bring a new play queue (e.g. "Shuffle")
+        if (!programDataStore.pluginSettings.DisablePlayQueue)
+            programDataStore.invalidateGroupsCache()
+
         let previewButton: PreviewButtonTemplate | null = null
         let previewButtonLoading: boolean = false
+        let latestPreloadItemId: string | null = null
+        // Item the popup was last opened for
+        let popupItemId: string | null = null
 
         // Only actually inserted into the OSD once the item's type is confirmed enabled - see preloadPreviewData.
         function insertPreviewButton(): void {
@@ -367,6 +416,11 @@ function viewShowEventHandler(): void {
             videoElement?.addEventListener('emptied', onVideoEmptied)
         }
 
+        function removePreviewButton(): void {
+            previewButton?.getElement()?.remove()
+            previewButton = null
+        }
+
         const fetchPreviewItemType = async (itemId: string): Promise<ItemType> => {
             const userId = ApiClient.getCurrentUserId()
             const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.ITEM_PREVIEW_TYPE}`
@@ -378,13 +432,15 @@ function viewShowEventHandler(): void {
         }
 
         const loadItemPreviewData = async (itemId: string): Promise<{
-            itemType: string, containerName: string | null, groups: Group[], activeGroupId: string, activeItemIndex: number
+            itemType: string, containerName: string | null, groups: Group[], activeGroupId: string, activeItemIndex: number,
+            standIn?: { itemId: string, forItemId: string }
         }> => {
             const userId = ApiClient.getCurrentUserId()
             const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.ITEM_PREVIEW_DATA}`
                 .replace('{userId}', userId)
                 .replace('{deviceId}', ApiClient.deviceId())
-                .replace('{itemId}', itemId))
+                .replace('{itemId}', itemId),
+                programDataStore.pluginSettings.DisablePlayQueue ? undefined : { includePlayQueue: true })
             const raw = await ApiClient.ajax({ type: 'GET', url, dataType: 'json' })
             return {
                 itemType: raw.ItemType,
@@ -400,7 +456,8 @@ function viewShowEventHandler(): void {
                     totalRuntimeTicks: g.TotalRuntimeTicks
                 })),
                 activeGroupId: raw.ActiveGroupId,
-                activeItemIndex: raw.ActiveItemIndex
+                activeItemIndex: raw.ActiveItemIndex,
+                standIn: raw.StandInItemId ? { itemId: raw.StandInItemId, forItemId: itemId } : undefined
             }
         }
 
@@ -419,6 +476,7 @@ function viewShowEventHandler(): void {
         
         function preloadPreviewData(itemId: string | null): void {
             if (!itemId) return
+            latestPreloadItemId = itemId
             if (!programDataStore.isGroupsCacheExpired && programDataStore.groups.some(g => g.items.some(item => item.Id === itemId))) {
                 // Already fetched (and therefore already known-allowed) earlier this session - just show the button.
                 insertPreviewButton()
@@ -429,18 +487,24 @@ function viewShowEventHandler(): void {
             pendingPreloadItemId = itemId
             pendingPreload = (async (): Promise<void> => {
                 const previewType = await fetchPreviewItemType(itemId)
+                // Newer item started during the fetch
+                if (latestPreloadItemId !== itemId) return
                 if (!programDataStore.isTypeAllowedForPreview(previewType)) {
-                    logger.debug(`Preview not enabled for item type '${previewType}', skipping button for item ${itemId}`)
+                    logger.debug(`Preview not enabled for item type '${previewType}', no button for item ${itemId}`)
+                    removePreviewButton()
                     return
                 }
 
                 insertPreviewButton()
+                // Popup open for another item renders from the stored groups. Its next open loads the new item's groups.
+                if (document.getElementById('previewPopup') && popupItemId !== itemId) return
 
-                const { itemType, containerName, groups, activeGroupId, activeItemIndex } = await loadItemPreviewData(itemId)
+                const { itemType, containerName, groups, activeGroupId, activeItemIndex, standIn } = await loadItemPreviewData(itemId)
                 programDataStore.groups = groups
                 programDataStore.markGroupsFetched()
                 programDataStore.type = ItemType[itemType as keyof typeof ItemType]
                 programDataStore.boxSetName = containerName ?? ''
+                programDataStore.setPlayingEntry(activeGroupId, activeItemIndex, standIn)
 
                 const PAGE_SIZE = programDataStore.pluginSettings.EpisodePageSize
                 const pageOfActiveEpisode = Math.floor(activeItemIndex / PAGE_SIZE)
@@ -448,6 +512,11 @@ function viewShowEventHandler(): void {
                 const initialWindowLimit = (pageOfActiveEpisode + 2) * PAGE_SIZE - initialWindowStartIndex
 
                 await loadGroupItems(activeGroupId, initialWindowStartIndex, initialWindowLimit)
+                
+                const preloadedGroup = programDataStore.groups.find(g => g.groupId === activeGroupId)
+                if (preloadedGroup && programDataStore.pluginSettings.ShowWatchedCount)
+                    await listElementFactory.ensureGroupWatchedCount(preloadedGroup)
+
                 logger.debug(`Preloaded ${groups.length} group(s) for item ${itemId}`)
             })().catch((ex: unknown) => {
                 logger.error("Couldn't preload preview data", ex)
@@ -456,17 +525,11 @@ function viewShowEventHandler(): void {
             })
         }
         
-        // Playing item can change without new viewshow, e.g. pre-roll intro → episode.
+        // Playing item can change without new viewshow, e.g. pre-roll intro → episode, or next entry of another type.
         function schedulePreload(): void {
             let checkedItemId: string | null = null
 
             const checkPlayingItem = (): void => {
-                if (previewButton) {
-                    preloadObserver?.disconnect()
-                    preloadObserver = null
-                    return
-                }
-
                 const itemId = getLatestUserRatingItemId()
                 if (!itemId || itemId === checkedItemId) return
                 checkedItemId = itemId
@@ -506,12 +569,14 @@ function viewShowEventHandler(): void {
                 }
             }
             
+            programDataStore.listView = effectiveListView(programDataStore.pluginSettings)
             const dialogContainer: DialogContainerTemplate = new DialogContainerTemplate(document.body, document.body.children.length - 1)
             dialogContainer.render((content: HTMLElement, clicked?: Element) => listElementFactory.focusList(content, clicked))
 
             const contentDiv: HTMLElement = document.getElementById('popupContentContainer')
 
             const itemId = getLatestUserRatingItemId()
+            popupItemId = itemId
 
             // If there is no response of the OSD's preload of this same item, wait for it instead of firing a duplicate fetch.
             if (pendingPreloadItemId === itemId && pendingPreload) {
@@ -538,12 +603,13 @@ function viewShowEventHandler(): void {
                 contentDiv.innerHTML = `<div class="previewScrollSpinner">${spinnerHtml()}</div>`
                 activateSpinner(contentDiv)
 
-                const { itemType, containerName, groups, activeGroupId: fetchedActiveGroupId, activeItemIndex } = await loadItemPreviewData(itemId)
+                const { itemType, containerName, groups, activeGroupId: fetchedActiveGroupId, activeItemIndex, standIn } = await loadItemPreviewData(itemId)
                 programDataStore.groups = groups
                 programDataStore.markGroupsFetched()
                 programDataStore.type = ItemType[itemType as keyof typeof ItemType]
                 programDataStore.boxSetName = containerName ?? ''
                 activeGroupId = fetchedActiveGroupId
+                programDataStore.setPlayingEntry(activeGroupId, activeItemIndex, standIn)
 
                 // Load a 3-page window (page of the active episode, plus one page before and after)
                 const PAGE_SIZE = programDataStore.pluginSettings.EpisodePageSize
@@ -554,7 +620,10 @@ function viewShowEventHandler(): void {
                 initialPage = await loadGroupItems(activeGroupId, initialWindowStartIndex, initialWindowLimit)
             }
 
-            programDataStore.activeMediaSourceId = itemId
+            // Popup closed while this was loading
+            if (!contentDiv.isConnected) return
+
+            setPlayingItem(itemId)
             programDataStore.activeGroupId = activeGroupId
 
             contentDiv.innerHTML = '' // remove the loading spinner
@@ -564,7 +633,8 @@ function viewShowEventHandler(): void {
             const isSourcedFromCollection = programDataStore.type === ItemType.Playlist || programDataStore.type === ItemType.BoxSet
             
             if (isStandaloneMovie && programDataStore.pluginSettings.SearchContainingCollections) {
-                programDataStore.groups = programDataStore.groups.map((g, i) => i === 0 && g.groupId === itemId ? { ...g, groupName: SEARCH_COLLECTIONS_GROUP_NAME } : g)
+                // Movie's own group has no name. Its id is the movie's, also while one of its parts plays.
+                programDataStore.groups = programDataStore.groups.map((g, i) => i === 0 && !g.groupName ? { ...g, groupName: SEARCH_COLLECTIONS_GROUP_NAME } : g)
             }
             
             const isSearchingCollections = (isStandaloneMovie || isSourcedFromCollection) && programDataStore.pluginSettings.SearchContainingCollections && programDataStore.groups.length === 1
@@ -613,7 +683,7 @@ function viewShowEventHandler(): void {
             popupTitle.setSwitchable(canSwitchGroups())
             popupTitle.setVisible(canSwitchGroups())
 
-            await listElementFactory.createLazyItemList(contentDiv, (startIndex) => loadGroupItems(activeGroupId, startIndex), viewToken, initialPage, initialWindowStartIndex)
+            await listElementFactory.createLazyItemList(contentDiv, activeGroupId, (startIndex) => loadGroupItems(activeGroupId, startIndex), viewToken, initialPage, initialWindowStartIndex)
             popupTitle.setText(programDataStore.activeGroup?.groupName ?? '')
             if (programDataStore.activeGroup) popupTitle.setWatchedCount(programDataStore.activeGroup)
             if (programDataStore.pluginSettings.ShowWatchedCount && programDataStore.activeGroup?.playedItemCount === UNKNOWN_WATCHED_COUNT) {
@@ -622,12 +692,8 @@ function viewShowEventHandler(): void {
                     .catch((ex: unknown) => logger.error(`Couldn't load watched count for group ${programDataStore.activeGroup?.groupId}`, ex))
             }
 
-            // scroll to the item that is currently playing
-            const activeItem = contentDiv.querySelector('.selectedListItem') 
-            if (!activeItem) {
+            if (!listElementFactory.scrollToSelectedItem(contentDiv))
                 logger.error("Couldn't find active media source element in preview list. This should never happen", programDataStore)
-            }
-            activeItem?.parentElement.scrollIntoView()
         }
     }
     function unloadVideoView(): void {
@@ -640,6 +706,7 @@ function viewShowEventHandler(): void {
         videoElement?.removeEventListener('emptied', onVideoEmptied)
         stopWaitingForItemSwitch()
         lastTrackedPositionSecond = -1
+        programDataStore.restartingItemId = null
 
         preloadObserver?.disconnect()
         preloadObserver = null

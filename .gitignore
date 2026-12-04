@@ -1,4 +1,6 @@
 .directory
+docs/
+Changelog.md
 
 #################
 ## Eclipse
@@ -285,3 +287,6 @@ node_modules/
 mono_crash.*.json
 
 build.sh
+
+# Personal test setup
+dev/

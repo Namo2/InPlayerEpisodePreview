@@ -6,6 +6,81 @@
 </head>
 <body>
 <div id="InPlayerEpisodePreviewPage" data-role="page" class="page type-interior pluginConfigurationPage">
+    <style>
+        #InPlayerEpisodePreviewPage .previewSettingsLayout {
+            display: grid;
+            grid-template-columns: minmax(20em, 1fr) auto;
+            gap: 2em;
+            align-items: start;
+        }
+        /* Player width of the popup, 48vw, plus the 1em padding of the scene around it.
+           Sticks below the dashboard's fixed header: 48px on 10.10, 10.11 and 12. */
+        #InPlayerEpisodePreviewPage .previewSettingsPreviewColumn {
+            position: sticky;
+            top: 4.5em;
+            width: calc(48vw + 2em);
+        }
+        @media (max-width: 75em) {
+            #InPlayerEpisodePreviewPage .previewSettingsLayout {
+                grid-template-columns: minmax(0, 1fr);
+            }
+            #InPlayerEpisodePreviewPage .previewSettingsPreviewColumn {
+                position: static;
+                width: auto;
+            }
+        }
+        #InPlayerEpisodePreviewPage .previewSettingsTabs {
+            display: flex;
+            flex-wrap: wrap;
+            border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+            margin-bottom: 1.5em;
+        }
+        #InPlayerEpisodePreviewPage .previewSettingsTab {
+            background: none;
+            border: none;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+            padding: 0.7em 0.75em;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+            opacity: 0.7;
+        }
+        #InPlayerEpisodePreviewPage .previewSettingsTab:hover {
+            opacity: 1;
+        }
+        #InPlayerEpisodePreviewPage .previewSettingsTab-active {
+            opacity: 1;
+            border-bottom-color: rgb(var(--jf-palette-primary-mainChannel, 0 164 220));
+        }
+        #InPlayerEpisodePreviewPage .previewSettingsGroupTitle {
+            margin: 0 0 0.8em;
+            font-size: 1em;
+            font-weight: 600;
+        }
+        #InPlayerEpisodePreviewPage .previewSettingsPreviewTitle {
+            display: flex;
+            align-items: baseline;
+            gap: 0.8em;
+            margin: 0 0 1em;
+        }
+        #InPlayerEpisodePreviewPage .previewSettingsPreviewTitle h3 {
+            margin: 0;
+        }
+        #InPlayerEpisodePreviewPage .previewSettingsNote {
+            background-color: color-mix(in srgb, currentColor 5%, transparent);
+            border-left: 4px solid rgb(var(--jf-palette-primary-mainChannel, 0 164 220));
+            border-radius: 4px;
+            padding: 1em 1.5em;
+            margin: 1.5em 0;
+            display: flex;
+            align-items: center;
+            gap: 1em;
+        }
+        #InPlayerEpisodePreviewPage .previewSettingsNote .material-icons {
+            color: rgb(var(--jf-palette-primary-mainChannel, 0 164 220));
+        }
+    </style>
     <div data-role="content">
         <div class="content-primary">
             <div class="verticalSection">
@@ -21,261 +96,297 @@
             <hr>
             <br/>
 
-            <form id="InPlayerEpisodePreviewForm">
-                <div class="checkboxContainer">
-                    <label class="emby-checkbox-label">
-                        <input id="enabledItemTypes-series" is="emby-checkbox" name="enabledItemTypes-series"
-                               type="checkbox"/>
-                        <span>Enable Preview Button for TV Shows</span>
-                    </label>
-                </div>
-                <div class="checkboxContainer">
-                    <label class="emby-checkbox-label">
-                        <input id="enabledItemTypes-movie" is="emby-checkbox" name="enabledItemTypes-movie"
-                               type="checkbox"/>
-                        <span>Enable Preview Button for Movies</span>
-                    </label>
-                </div>
-                <div class="checkboxContainer">
-                    <label class="emby-checkbox-label">
-                        <input id="enabledItemTypes-boxset" is="emby-checkbox" name="enabledItemTypes-boxset"
-                               type="checkbox"/>
-                        <span>Enable Preview Button for Collections / BoxSets</span>
-                    </label>
-                </div>
-                <div class="checkboxContainer">
-                    <label class="emby-checkbox-label">
-                        <input id="enabledItemTypes-video" is="emby-checkbox" name="enabledItemTypes-video"
-                               type="checkbox"/>
-                        <span>Enable Preview Button for (Home)Videos</span>
-                    </label>
-                </div>
-                <hr>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="blurDescription" is="emby-checkbox" name="blurDescription"
-                               type="checkbox"/>
-                        <span>Blur episode description</span>
-                    </label>
-                    <div class="fieldDescription">Show episode description only on hover</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="blurThumbnail" is="emby-checkbox" name="blurThumbnail"
-                               type="checkbox"/>
-                        <span>Blur episode thumbnail</span>
-                    </label>
-                    <div class="fieldDescription">Show episode thumbnail only on hover</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="onlyBlurUnwatched" is="emby-checkbox" name="onlyBlurUnwatched"
-                               type="checkbox"/>
-                        <span>Only blur unwatched items</span>
-                    </label>
-                    <div class="fieldDescription">Only blur the description/thumbnail for episodes you haven't watched yet</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="showWatchedCount" is="emby-checkbox" name="showWatchedCount"
-                               type="checkbox"/>
-                        <span>Show "played/total watched" counts</span>
-                    </label>
-                    <div class="fieldDescription">Shows a watched count next to each group's name</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="showWatchProgress" is="emby-checkbox" name="showWatchProgress"
-                               type="checkbox"/>
-                        <span>Show watch progress bar</span>
-                    </label>
-                    <div class="fieldDescription">Shows a progress bar on an episode's image card</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="expandAllItems" is="emby-checkbox" name="expandAllItems"
-                               type="checkbox"/>
-                        <span>Show all entries expanded</span>
-                    </label>
-                    <div class="fieldDescription">Shows every item's details right away, instead of requiring a click to reveal them</div>
-                </div>
-                <div class="selectContainer hide" id="expandedItemLayoutContainer">
-                    <label class="selectLabel" for="expandedItemLayout">Expanded item layout</label>
-                    <select is="emby-select" id="expandedItemLayout" name="expandedItemLayout" class="emby-select-withcolor emby-select">
-                        <option value="0">Default (title above image and description)</option>
-                        <option value="1">Side-by-side (title and description next to image)</option>
-                    </select>
-                    <div class="fieldDescription">How each item's title, details and description are arranged</div>
-                </div>
-                <div class="selectContainer">
-                    <label class="selectLabel" for="watchCountDisplayMode">Watched count display</label>
-                    <select is="emby-select" id="watchCountDisplayMode" name="watchCountDisplayMode" class="emby-select-withcolor emby-select">
-                        <option value="0">Watch count (e.g. 3/10 watched)</option>
-                        <option value="1">Watch progress (hours:minutes only, e.g. 36h 12m)</option>
-                        <option value="2">Watch progress (all units, e.g. 1d 12h)</option>
-                        <option value="3">Watch progress (%)</option>
-                    </select>
-                    <div class="fieldDescription">Which format the watched count badge is displayed in</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="searchContainingCollections" is="emby-checkbox" name="searchContainingCollections"
-                               type="checkbox"/>
-                        <span>Search for other Collections/Playlists containing the played item</span>
-                    </label>
-                    <div class="fieldDescription">Shows any other Collections/Playlists the played item belongs to - both for standalone movies and for items played from a Collection/Playlist</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="displayMovieFolderSiblings" is="emby-checkbox" name="displayMovieFolderSiblings"
-                               type="checkbox"/>
-                        <span>Show other videos in the same folder for movies</span>
-                    </label>
-                    <div class="fieldDescription">Lists the other videos of a movie's folder when the movie is not played from a Collection/Playlist. Movies directly in the library root are not affected</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="autoClosePreview" is="emby-checkbox" name="autoClosePreview"
-                               type="checkbox"/>
-                        <span>Close preview when starting an item</span>
-                    </label>
-                    <div class="fieldDescription">Automatically closes the preview popup after an item is started from it</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="displayAdditionalVideoParts" is="emby-checkbox" name="displayAdditionalVideoParts"
-                               type="checkbox"/>
-                        <span>List video parts individually</span>
-                    </label>
-                    <div class="fieldDescription">Shows each part of a stacked video (e.g. files named "Part 1"/"Part 2") in folders as its own entry in the list</div>
-                </div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label class="emby-checkbox-label">
-                        <input id="showAlternateVersions" is="emby-checkbox" name="showAlternateVersions"
-                               type="checkbox"/>
-                        <span>Show alternate versions</span>
-                    </label>
-                    <div class="fieldDescription">Shows a version dropdown and switch button for items with multiple versions (e.g. 4K and 1080p files)</div>
-                </div>
-
-
-                <hr>
-                <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" for="episodePageSize">Episodes per page</label>
-                    <input id="episodePageSize" is="emby-input" type="number" min="1" max="200" step="1" />
-                    <div class="fieldDescription">Number of episodes loaded at a time when scrolling (default: 10)</div>
-                </div>
-
-                <hr>
-                <div class="selectContainer">
-                    <label class="selectLabel" for="logLevel">Frontend log level</label>
-                    <select is="emby-select" id="logLevel" name="logLevel" class="emby-select-withcolor emby-select">
-                        <option value="0">None</option>
-                        <option value="1">Error</option>
-                        <option value="2">Information</option>
-                        <option value="3">Debug</option>
-                    </select>
-                    <div class="fieldDescription">How much InPlayerEpisodePreview logs to the browser console, prefixed with "[InPlayerEpisodePreview]". "Debug" is useful for troubleshooting.</div>
-                </div>
-
-                <div style="background-color: rgba(255, 255, 255, 0.05); border-left: 4px solid #00a4dc; border-radius: 4px; padding: 1em 1.5em; margin: 1.5em 0; display: flex; align-items: center; gap: 1em;">
-                    <i class="material-icons" style="color: #00a4dc; font-size: 24px;">info</i>
-                    <div>
-                        All changes require a page refresh to take effect. <br/>
-                        If old settings persist, please force clear browser cache.
+            <div class="previewSettingsLayout">
+                <form id="InPlayerEpisodePreviewForm">
+                    <div class="previewSettingsTabs" role="tablist">
+                        <button type="button" role="tab" class="previewSettingsTab previewSettingsTab-active" data-tab="display">Display</button>
+                        <button type="button" role="tab" class="previewSettingsTab" data-tab="spoilers">Spoilers</button>
+                        <button type="button" role="tab" class="previewSettingsTab" data-tab="behavior">Behavior</button>
+                        <button type="button" role="tab" class="previewSettingsTab" data-tab="advanced">Advanced</button>
                     </div>
+
+                    <div role="tabpanel" data-panel="display">
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="listView">List view</label>
+                            <select is="emby-select" id="listView" name="listView" class="emby-select-withcolor emby-select">
+                                <option value="0">Normal (all entries open, title and description next to the image)</option>
+                                <option value="1">Stacked (all entries open, title above the image)</option>
+                                <option value="2">Minimal (entries collapsed, a click opens one)</option>
+                            </select>
+                            <div class="fieldDescription">How the list shows each entry's title, details and description</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="minimalListViewOnMobile" is="emby-checkbox" name="minimalListViewOnMobile"
+                                       type="checkbox"/>
+                                <span>Use Minimal list view on mobile</span>
+                            </label>
+                            <div class="fieldDescription">Phones get the Minimal list view, whatever the list view above. Counts as a phone: portrait up to 640px wide, landscape up to 480px high</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="showWatchProgress" is="emby-checkbox" name="showWatchProgress"
+                                       type="checkbox"/>
+                                <span>Show watch progress bar</span>
+                            </label>
+                            <div class="fieldDescription">Shows a progress bar on an episode's image card</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="showWatchedCount" is="emby-checkbox" name="showWatchedCount"
+                                       type="checkbox"/>
+                                <span>Show "played/total watched" counts</span>
+                            </label>
+                            <div class="fieldDescription">Shows a watched count next to each group's name</div>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="watchCountDisplayMode">Watched count display</label>
+                            <select is="emby-select" id="watchCountDisplayMode" name="watchCountDisplayMode" class="emby-select-withcolor emby-select">
+                                <option value="0">Watch count (e.g. 3/10 watched)</option>
+                                <option value="1">Watch progress (hours:minutes only, e.g. 36h 12m)</option>
+                                <option value="2">Watch progress (all units, e.g. 1d 12h)</option>
+                                <option value="3">Watch progress (%)</option>
+                            </select>
+                            <div class="fieldDescription">Which format the watched count badge is displayed in. A click on the badge cycles through them.</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="showAlternateVersions" is="emby-checkbox" name="showAlternateVersions"
+                                       type="checkbox"/>
+                                <span>Show alternate versions</span>
+                            </label>
+                            <div class="fieldDescription">Shows a version dropdown and switch button for items with multiple versions (e.g. 4K and 1080p files)</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="displayAdditionalVideoParts" is="emby-checkbox" name="displayAdditionalVideoParts"
+                                       type="checkbox"/>
+                                <span>List video parts individually</span>
+                            </label>
+                            <div class="fieldDescription">Shows each part of a stacked video (e.g. files named "Part 1"/"Part 2") as its own entry in the list</div>
+                        </div>
+                    </div>
+
+                    <div role="tabpanel" data-panel="spoilers" hidden>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="blurDescription" is="emby-checkbox" name="blurDescription"
+                                       type="checkbox"/>
+                                <span>Blur episode description</span>
+                            </label>
+                            <div class="fieldDescription">Show episode description only on hover</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="blurThumbnail" is="emby-checkbox" name="blurThumbnail"
+                                       type="checkbox"/>
+                                <span>Blur episode thumbnail</span>
+                            </label>
+                            <div class="fieldDescription">Show episode thumbnail only on hover</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="onlyBlurUnwatched" is="emby-checkbox" name="onlyBlurUnwatched"
+                                       type="checkbox"/>
+                                <span>Only blur unwatched items</span>
+                            </label>
+                            <div class="fieldDescription">Only blur the description/thumbnail for episodes you haven't watched yet</div>
+                        </div>
+                    </div>
+
+                    <div role="tabpanel" data-panel="behavior" hidden>
+                        <h3 class="previewSettingsGroupTitle">Preview button</h3>
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="enabledItemTypes-series" is="emby-checkbox" name="enabledItemTypes-series"
+                                       type="checkbox"/>
+                                <span>Enable Preview Button for TV Shows</span>
+                            </label>
+                        </div>
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="enabledItemTypes-movie" is="emby-checkbox" name="enabledItemTypes-movie"
+                                       type="checkbox"/>
+                                <span>Enable Preview Button for Movies</span>
+                            </label>
+                        </div>
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="enabledItemTypes-boxset" is="emby-checkbox" name="enabledItemTypes-boxset"
+                                       type="checkbox"/>
+                                <span>Enable Preview Button for Collections / BoxSets</span>
+                            </label>
+                        </div>
+                        <div class="checkboxContainer">
+                            <label class="emby-checkbox-label">
+                                <input id="enabledItemTypes-video" is="emby-checkbox" name="enabledItemTypes-video"
+                                       type="checkbox"/>
+                                <span>Enable Preview Button for (Home)Videos</span>
+                            </label>
+                        </div>
+                        <h3 class="previewSettingsGroupTitle">Lists</h3>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="searchContainingCollections" is="emby-checkbox" name="searchContainingCollections"
+                                       type="checkbox"/>
+                                <span>Search for other Collections/Playlists containing the played item</span>
+                            </label>
+                            <div class="fieldDescription">Shows any other Collections/Playlists the played item belongs to - both for standalone movies and for items played from a Collection/Playlist</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="displayMovieFolderSiblings" is="emby-checkbox" name="displayMovieFolderSiblings"
+                                       type="checkbox"/>
+                                <span>Show other videos in the same folder for movies</span>
+                            </label>
+                            <div class="fieldDescription">Lists the other videos of a movie's folder when the movie is not played from a Collection/Playlist. Movies directly in the library root are not affected</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="autoClosePreview" is="emby-checkbox" name="autoClosePreview"
+                                       type="checkbox"/>
+                                <span>Close preview when starting an item</span>
+                            </label>
+                            <div class="fieldDescription">Automatically closes the preview popup after an item is started from it</div>
+                        </div>
+                    </div>
+
+                    <div role="tabpanel" data-panel="advanced" hidden>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="episodePageSize">Episodes per page</label>
+                            <input id="episodePageSize" is="emby-input" type="number" min="1" max="200" step="1" />
+                            <div class="fieldDescription">Number of episodes loaded at a time when scrolling (default: 10)</div>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="logLevel">Frontend log level</label>
+                            <select is="emby-select" id="logLevel" name="logLevel" class="emby-select-withcolor emby-select">
+                                <option value="0">None</option>
+                                <option value="1">Error</option>
+                                <option value="2">Information</option>
+                                <option value="3">Debug</option>
+                            </select>
+                            <div class="fieldDescription">How much InPlayerEpisodePreview logs to the browser console, prefixed with "[InPlayerEpisodePreview]". "Debug" is useful for troubleshooting.</div>
+                        </div>
+                    </div>
+
+                    <div class="previewSettingsNote">
+                        <i class="material-icons">info</i>
+                        <div>
+                            All changes require a page refresh to take effect. <br/>
+                            If old settings persist, please force clear browser cache.
+                        </div>
+                    </div>
+                    <div>
+                        <button class="raised button-submit block emby-button" is="emby-button" type="submit">
+                            <span>Save</span>
+                        </button>
+                    </div>
+                </form>
+
+                <div class="previewSettingsPreviewColumn">
+                    <div class="previewSettingsPreviewTitle">
+                        <h3>Preview</h3>
+                        <span class="fieldDescription">Sample data, follows the settings before saving</span>
+                    </div>
+                    <div id="settingsPreview"></div>
                 </div>
-                <div>
-                    <button class="raised button-submit block emby-button" is="emby-button" type="submit">
-                        <span>Save</span>
-                    </button>
-                </div>
-            </form>
+            </div>
         </div>
     </div>
 
     <script type="text/javascript">
-        const pluginId = '73833d5f-0bcb-45dc-ab8b-7ce668f4345d'
-        const page = document.querySelector('#InPlayerEpisodePreviewPage')
-        const form = document.querySelector('#InPlayerEpisodePreviewForm')
+        (() => {
+            const pluginId = '73833d5f-0bcb-45dc-ab8b-7ce668f4345d'
+            const page = document.querySelector('#InPlayerEpisodePreviewPage')
+            const form = page.querySelector('#InPlayerEpisodePreviewForm')
+            const previewContainer = page.querySelector('#settingsPreview')
+            // No template literals in this page: jellyfin-web replaces each ${key} in it with a translation
+            const field = (id) => page.querySelector('#' + id)
 
-        function loadConfig() {
-            Dashboard.showLoadingMsg()
-            ApiClient.getPluginConfiguration(pluginId).then((config) => {
-                document.querySelector('#enabledItemTypes-series').checked = config.EnabledItemTypes.includes(28)
-                document.querySelector('#enabledItemTypes-movie').checked = config.EnabledItemTypes.includes(13)
-                document.querySelector('#enabledItemTypes-boxset').checked = config.EnabledItemTypes.includes(5)
-                document.querySelector('#enabledItemTypes-video').checked = config.EnabledItemTypes.includes(35)
+            // BaseItemKind values
+            const itemTypes = { 'enabledItemTypes-series': 28, 'enabledItemTypes-movie': 13, 'enabledItemTypes-boxset': 5, 'enabledItemTypes-video': 35 }
+            const checkboxes = {
+                BlurDescription: 'blurDescription', BlurThumbnail: 'blurThumbnail', OnlyBlurUnwatched: 'onlyBlurUnwatched',
+                ShowWatchedCount: 'showWatchedCount', ShowWatchProgress: 'showWatchProgress', SearchContainingCollections: 'searchContainingCollections',
+                DisplayMovieFolderSiblings: 'displayMovieFolderSiblings', DisplayAdditionalVideoParts: 'displayAdditionalVideoParts',
+                AutoClosePreview: 'autoClosePreview', ShowAlternateVersions: 'showAlternateVersions', MinimalListViewOnMobile: 'minimalListViewOnMobile',
+            }
+            const selects = { ListView: 'listView', WatchCountDisplayMode: 'watchCountDisplayMode', LogLevel: 'logLevel' }
 
-                document.querySelector('#blurDescription').checked = config.BlurDescription
-                document.querySelector('#blurThumbnail').checked = config.BlurThumbnail
-                document.querySelector('#onlyBlurUnwatched').checked = config.OnlyBlurUnwatched
-                document.querySelector('#showWatchedCount').checked = config.ShowWatchedCount
-                document.querySelector('#showWatchProgress').checked = config.ShowWatchProgress
-                document.querySelector('#expandAllItems').checked = config.ExpandAllItems
-                document.querySelector('#expandedItemLayout').value = config.ExpandedItemLayout
-                document.querySelector('#expandedItemLayoutContainer').classList.toggle('hide', !config.ExpandAllItems)
-                document.querySelector('#watchCountDisplayMode').value = config.WatchCountDisplayMode
-                document.querySelector('#searchContainingCollections').checked = config.SearchContainingCollections
-                document.querySelector('#displayMovieFolderSiblings').checked = config.DisplayMovieFolderSiblings
-                document.querySelector('#displayAdditionalVideoParts').checked = config.DisplayAdditionalVideoParts
-                document.querySelector('#autoClosePreview').checked = config.AutoClosePreview
-                document.querySelector('#showAlternateVersions').checked = config.ShowAlternateVersions
-                document.querySelector('#episodePageSize').value = config.EpisodePageSize
-                document.querySelector('#logLevel').value = config.LogLevel
-
-                Dashboard.hideLoadingMsg()
-            });
-        }
-
-        async function saveConfig(e) {
-            e.preventDefault()
-            Dashboard.showLoadingMsg()
-
-            const config = await ApiClient.getPluginConfiguration(pluginId);
-
-            const enabledItemTypes = [];
-            if (document.querySelector('#enabledItemTypes-series').checked)
-                enabledItemTypes.push(28);
-            if (document.querySelector('#enabledItemTypes-movie').checked)
-                enabledItemTypes.push(13);
-            if (document.querySelector('#enabledItemTypes-boxset').checked)
-                enabledItemTypes.push(5);
-            if (document.querySelector('#enabledItemTypes-video').checked)
-                enabledItemTypes.push(35);
-            config.EnabledItemTypes = enabledItemTypes
-
-            config.BlurDescription = document.querySelector('#blurDescription').checked
-            config.BlurThumbnail = document.querySelector('#blurThumbnail').checked
-            config.OnlyBlurUnwatched = document.querySelector('#onlyBlurUnwatched').checked
-            config.ShowWatchedCount = document.querySelector('#showWatchedCount').checked
-            config.ShowWatchProgress = document.querySelector('#showWatchProgress').checked
-            config.ExpandAllItems = document.querySelector('#expandAllItems').checked
-            config.ExpandedItemLayout = parseInt(document.querySelector('#expandedItemLayout').value, 10)
-            config.WatchCountDisplayMode = parseInt(document.querySelector('#watchCountDisplayMode').value, 10)
-            config.SearchContainingCollections = document.querySelector('#searchContainingCollections').checked
-            config.DisplayMovieFolderSiblings = document.querySelector('#displayMovieFolderSiblings').checked
-            config.DisplayAdditionalVideoParts = document.querySelector('#displayAdditionalVideoParts').checked
-            config.AutoClosePreview = document.querySelector('#autoClosePreview').checked
-            config.ShowAlternateVersions = document.querySelector('#showAlternateVersions').checked
-            config.EpisodePageSize = parseInt(document.querySelector('#episodePageSize').value, 10) || 10
-            config.LogLevel = parseInt(document.querySelector('#logLevel').value, 10)
-
-            try {
-                const result = await ApiClient.updatePluginConfiguration(pluginId, config)
-                Dashboard.processPluginConfigurationUpdateResult(result)
-            } catch {
-                Dashboard.hideLoadingMsg()
+            function showSettings(config) {
+                for (const [id, type] of Object.entries(itemTypes)) field(id).checked = config.EnabledItemTypes.includes(type)
+                for (const [key, id] of Object.entries(checkboxes)) field(id).checked = config[key]
+                for (const [key, id] of Object.entries(selects)) field(id).value = config[key]
+                field('episodePageSize').value = config.EpisodePageSize
             }
 
-            return false
-        }
+            function readSettings() {
+                const settings = { EnabledItemTypes: Object.entries(itemTypes).filter(([id]) => field(id).checked).map(([, type]) => type) }
+                for (const [key, id] of Object.entries(checkboxes)) settings[key] = field(id).checked
+                for (const [key, id] of Object.entries(selects)) settings[key] = parseInt(field(id).value, 10)
+                settings.EpisodePageSize = parseInt(field('episodePageSize').value, 10) || 10
+                return settings
+            }
 
-        page.addEventListener('pageshow', loadConfig)
-        form.addEventListener('submit', saveConfig)
-        document.querySelector('#expandAllItems').addEventListener('change', (e) => {
-            document.querySelector('#expandedItemLayoutContainer').classList.toggle('hide', !e.target.checked)
-        })
+            let preview = null
+            const updatePreview = () => preview?.update(readSettings())
+
+            // The plugin's main script brings the preview. It loads with index.html, this page can come first.
+            function connectPreview(attempt = 0) {
+                const api = window.InPlayerEpisodePreview
+                if (api) {
+                    preview = api.createSettingsPreview(previewContainer)
+                    updatePreview()
+                    return
+                }
+                if (attempt < 40) {
+                    setTimeout(() => connectPreview(attempt + 1), 250)
+                    return
+                }
+                previewContainer.innerHTML = '<div class="fieldDescription">No preview: the plugin script is not loaded on this page. The preview button in the player needs it too.</div>'
+            }
+
+            function showTab(name) {
+                page.querySelectorAll('.previewSettingsTab').forEach(tab => {
+                    tab.classList.toggle('previewSettingsTab-active', tab.dataset.tab === name)
+                    tab.setAttribute('aria-selected', String(tab.dataset.tab === name))
+                })
+                page.querySelectorAll('[data-panel]').forEach(panel => panel.hidden = panel.dataset.panel !== name)
+            }
+
+            function loadConfig() {
+                Dashboard.showLoadingMsg()
+                ApiClient.getPluginConfiguration(pluginId).then((config) => {
+                    showSettings(config)
+                    if (preview) updatePreview()
+                    else connectPreview()
+                    Dashboard.hideLoadingMsg()
+                })
+            }
+
+            async function saveConfig(e) {
+                e.preventDefault()
+                Dashboard.showLoadingMsg()
+
+                const config = await ApiClient.getPluginConfiguration(pluginId)
+                Object.assign(config, readSettings())
+
+                try {
+                    const result = await ApiClient.updatePluginConfiguration(pluginId, config)
+                    Dashboard.processPluginConfigurationUpdateResult(result)
+                } catch {
+                    Dashboard.hideLoadingMsg()
+                }
+
+                return false
+            }
+
+            page.querySelectorAll('.previewSettingsTab').forEach(tab => tab.addEventListener('click', () => showTab(tab.dataset.tab)))
+            form.addEventListener('change', updatePreview)
+            form.addEventListener('input', updatePreview)
+            page.addEventListener('pageshow', loadConfig)
+            form.addEventListener('submit', saveConfig)
+        })()
     </script>
 </div>
 </body>

@@ -21,6 +21,10 @@
 .previewListItem-sideBySide .previewListItemContent .itemMiscInfo.previewItemDetails {
     margin-left: 0.5em !important;
 }
+/* Jellyfin v12 themes set the accent as a variable. The 10.x themes use #00a4dc */
+.previewItemEntry.previewItemEntry-playing {
+    background-color: rgba(var(--jf-palette-primary-mainChannel, 0 164 220) / 0.12);
+}
 .previewPopup {
     animation: 140ms ease-out 0s 1 normal both running scaleup;
     position: fixed;
@@ -71,7 +75,9 @@
     background: none !important;
     box-shadow: none !important;
 }
+/* Paging corrects scrollTop for entries inserted above. Browser scroll anchoring on top of it moves the list twice as far. */
 .previewPopupScroller {
+    overflow-anchor: none;
     max-height: 60vh;
     scrollbar-width: thin !important;
     scrollbar-color: rgba(255, 255, 255, 0.4) transparent !important;
@@ -107,6 +113,15 @@
 }
 .previewItemTitle.previewItemTitle-noIndex .actionsheetListItemBody {
     padding-inline-start: 0 !important;
+}
+.previewItemContainer {
+    align-items: center;
+}
+.previewItemContainer > .previewItemTitle {
+    align-items: baseline;
+}
+.previewItemContainer > .previewItemTitle .listItemBody {
+    contain: style;
 }
 .previewGroupListItemTitle {
     width: 100%;

@@ -5,16 +5,26 @@ import {ItemVersionsResult} from "../Models/PreviewData/ItemVersion";
 export class PlaybackHandler {
     constructor(private logger: Logger) { }
 
-    async play(itemId: string, startPositionTicks: number, mediaSourceId?: string): Promise<void | Response> {
+    // groupId: group the item is listed in. Play queue group keeps the queue.
+    // position: entry's position in that group. Picks the copy of an item that is listed twice.
+    // True once the server accepted the request
+    async play(itemId: string, startPositionTicks: number, mediaSourceId?: string, groupId?: string, position?: number): Promise<boolean> {
         try {
+            const query: Record<string, string> = {}
+            if (mediaSourceId) query.mediaSourceId = mediaSourceId
+            if (groupId) query.groupId = groupId
+            if (groupId && position !== undefined) query.index = String(position)
+
             const url = ApiClient.getUrl(`/${Endpoints.BASE}${Endpoints.PLAY_MEDIA}`
                 .replace('{itemId}', itemId)
-                .replace('{ticks}', startPositionTicks.toString()),
-                mediaSourceId ? { mediaSourceId } : undefined)
+                .replace('{ticks}', Math.floor(startPositionTicks).toString()),
+                query)
 
-            return await ApiClient.ajax({ type: 'GET', url })
+            await ApiClient.ajax({ type: 'GET', url })
+            return true
         } catch (ex) {
-            return this.logger.error(`Couldn't start the playback of an item`, ex)
+            this.logger.error(`Couldn't start the playback of an item`, ex)
+            return false
         }
     }
 

@@ -7,4 +7,6 @@ public record ItemPreviewDataResult(
     string? ContainerName,
     List<PreviewGroup> Groups,
     Guid ActiveGroupId,
-    int ActiveItemIndex);
+    int ActiveItemIndex,
+    // Listed item at ActiveItemIndex that stands in for the playing item, e.g. the stacked video of an unlisted part
+    Guid? StandInItemId = null);

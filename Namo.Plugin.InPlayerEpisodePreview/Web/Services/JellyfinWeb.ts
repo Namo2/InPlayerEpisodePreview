@@ -1,5 +1,9 @@
 export const isTvLayout = (): boolean => document.documentElement.classList.contains('layout-tv')
 
+// emby-button adds show-focus in the TV layout, not to a button that has the emby-button class already.
+// Templates set that class themselves: the dashboard doesn't register emby-ratingbutton.
+export const showFocusClass = (): string => isTvLayout() ? ' show-focus' : ''
+
 // Enter and the arrow keys. Not matched by key, which is e.g. 'GamepadA' for jellyfin-web's gamepad events
 const FOCUSED_ELEMENT_KEY_CODES: Set<number> = new Set([13, 37, 38, 39, 40])
 export const actsOnFocusedElement = (event: KeyboardEvent): boolean => FOCUSED_ELEMENT_KEY_CODES.has(event.keyCode)

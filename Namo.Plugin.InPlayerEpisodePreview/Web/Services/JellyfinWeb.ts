@@ -18,6 +18,18 @@ export const hasUsableFocusWithin = (container: Element): boolean => {
     return container.contains(focused) && !focused.disabled && focused.offsetParent !== null
 }
 
+// Like jellyfin-web's action sheets in the TV layout (scrollHelper.centerFocus). jellyfin-web's focus scrolling for the
+// whole page (scrollManager) only runs if the TV layout was set when it loaded, not after a switch in the display settings.
+export const centerFocusIn = (scroller: HTMLElement): void => {
+    // jellyfin-web's own focus scrolling leaves a list marked as custom alone
+    scroller.setAttribute('data-scroll-mode-y', 'custom')
+    scroller.addEventListener('focus', (e: FocusEvent): void => {
+        const focused = (e.target as Element).getBoundingClientRect()
+        const frame = scroller.getBoundingClientRect()
+        scroller.scrollTo(0, scroller.scrollTop + focused.top - frame.top - (scroller.offsetHeight - focused.height) / 2)
+    }, { capture: true, passive: true })
+}
+
 // The video OSD reruns its auto-hide check on pointerup, and skips hiding while a dialog is open
 export const resetOsdIdle = (): void => {
     window.dispatchEvent(new Event(window.PointerEvent ? 'pointerup' : 'mouseup'))

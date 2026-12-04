@@ -1,6 +1,6 @@
 import { type Locator, type Page } from '@playwright/test'
 import { type Jellyfin } from '../lib/jellyfin'
-import { flatShowEpisode, versionMovie } from '../lib/media'
+import { flatShowEpisode, testShowEpisode, versionMovie } from '../lib/media'
 import { entryTitle, groupEntries, listEntries, ListView, openPreviewWithRemote, osdBottom, playButton, popupTitle } from '../lib/player'
 import { expect, minimalView, test, tvLayout } from '../lib/test'
 
@@ -41,6 +41,15 @@ async function expectFocusStyle(page: Page, target: Locator, property: string, s
     await expect(target).toBeFocused()
     await expect.poll(settled, { message: `${property} with the focus` }).not.toBe(unfocused)
     await page.locator('#popupFocusContainer').screenshot({ path: test.info().outputPath(`focus-${screenshot}.png`) })
+}
+
+/** Switches to the TV layout in jellyfin-web's display settings. Without a reload, jellyfin-web scrolls no focused element into view. */
+async function switchToTvLayout(page: Page, jf: Jellyfin): Promise<void> {
+    await page.goto(`/web/#/mypreferencesdisplay?userId=${jf.provision.userId}`)
+    await page.locator('[aria-labelledby~="display-settings-layout-label"]').click()
+    await page.getByRole('option', { name: 'TV', exact: true }).click()
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.locator('html')).toHaveClass(/layout-tv/)
 }
 
 /** Gives the item a description long enough for "Show more". */
@@ -111,6 +120,20 @@ test('Escape in the group list goes back to the playing group', tv, async ({ pag
     await expect(listEntries(page)).toHaveCount(4)
     await expect(entryTitle(page, playing)).toBeFocused()
     expect(page.url(), 'still in the player').toMatch(/\/video/)
+})
+
+test('TV layout switched on in the display settings: the list scrolls the focused entry into view', async ({ page, jf, server }) => {
+    test.skip(server !== '12', 'The display settings page of 10.10 and 10.11 has other controls.')
+    await switchToTvLayout(page, jf)
+    // Season 2 lists the special that airs before its first episode above it. The popup scrolls the playing entry to the top.
+    await jf.play(page, await jf.itemId(testShowEpisode(2, 1)))
+    await openPreviewWithRemote(page)
+    await expect(listEntries(page)).toHaveCount(6)
+
+    for (const key of ['ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']) {
+        await page.keyboard.press(key)
+        await expect(page.locator('#popupContentContainer :focus'), `focus in view after ${key}`).toBeInViewport()
+    }
 })
 
 for (const view of ['Normal', 'Stacked', 'Minimal'] as const) {

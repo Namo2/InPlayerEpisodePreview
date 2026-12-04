@@ -1,5 +1,5 @@
 import {BaseTemplate} from "./BaseTemplate";
-import {actsOnFocusedElement, hasUsableFocusWithin, isTopDialog, isTvLayout, onBackCommand, onUnfocusedCommand, resetOsdIdle} from "../Services/JellyfinWeb";
+import {actsOnFocusedElement, centerFocusIn, hasUsableFocusWithin, isTopDialog, isTvLayout, onBackCommand, onUnfocusedCommand, resetOsdIdle} from "../Services/JellyfinWeb";
 
 export class DialogContainerTemplate extends BaseTemplate {
     dialogBackdropId = 'dialogBackdrop'
@@ -36,7 +36,11 @@ export class DialogContainerTemplate extends BaseTemplate {
         const content: HTMLElement = renderedElement.querySelector(`#${this.popupContentContainerId}`);
         onBackCommand(dialog, () => renderedElement.remove());
 
-        const releaseFocus = isTvLayout() ? this.holdFocus(dialog, (clicked?: Element) => focusContent(content, clicked)) : undefined;
+        let releaseFocus: (() => void) | undefined;
+        if (isTvLayout()) {
+            centerFocusIn(content);
+            releaseFocus = this.holdFocus(dialog, (clicked?: Element) => focusContent(content, clicked));
+        }
         this.whenRemoved(renderedElement, (): void => {
             releaseFocus?.();
             resetOsdIdle();

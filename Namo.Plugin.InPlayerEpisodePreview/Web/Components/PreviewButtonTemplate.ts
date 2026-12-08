@@ -12,9 +12,11 @@ export class PreviewButtonTemplate extends BaseTemplate {
             <button id="${this.getElementId()}" class="autoSize paper-icon-button-light" is="paper-icon-button-light"
                     title="Episode Preview">
                 <!-- Created with Inkscape (http://www.inkscape.org/) -->
+                <!-- Sized like the OSD's other icons: jellyfin-web sets the font size of .material-icons in these buttons -->
                 <svg id="svg1"
-                     width="24"
-                     height="24"
+                     class="material-icons"
+                     width="1em"
+                     height="1em"
                      viewBox="0 0 6 4"
                      xmlns="http://www.w3.org/2000/svg">
                     <g id="layer1">

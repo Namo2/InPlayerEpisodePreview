@@ -13,7 +13,9 @@ export class PopupTitleTemplate extends BaseTemplate {
     getTemplate(): string {
         return `
             <div id="${this.getElementId()}" class="listItem previewPopupTitle">
-                <span id="popupTitleSwitchIcon" class="actionsheetMenuItemIcon listItemIcon listItemIcon-transparent material-icons keyboard_backspace ${this.programDataStore.groups.length > 1 ? '' : 'hide'}"></span>
+                <button id="popupTitleSwitchIcon" is="paper-icon-button-light" type="button" class="paper-icon-button-light previewPopupTitleSwitchButton ${this.programDataStore.groups.length > 1 ? '' : 'hide'}" title="Switch group">
+                    <span class="material-icons keyboard_backspace" aria-hidden="true"></span>
+                </button>
                 <h1 class="actionSheetTitle"></h1>
                 ${this.programDataStore.pluginSettings.ShowWatchedCount ? '<div class="previewGroupWatchedCount"></div>' : ''}
             </div>

@@ -1,5 +1,6 @@
 import {BaseTemplate} from "../BaseTemplate"
 import {PreviewItem} from "../../Models/PreviewData/PreviewItem"
+import {showFocusClass} from "../../Services/JellyfinWeb"
 
 export class PlayStateIconTemplate extends BaseTemplate {
     constructor(container: HTMLElement, positionAfterIndex: number, private item: PreviewItem, entryKey: string) {
@@ -14,7 +15,7 @@ export class PlayStateIconTemplate extends BaseTemplate {
                     is="emby-playstatebutton"
                     type="button"
                     data-action="none"
-                    class="itemAction paper-icon-button-light emby-button previewPlayStateButton"
+                    class="itemAction paper-icon-button-light emby-button${showFocusClass()} previewPlayStateButton"
                     data-id="${this.item?.Id ?? ''}"
                     data-serverid="${this.item?.ServerId ?? ''}"
                     data-itemtype="Episode"

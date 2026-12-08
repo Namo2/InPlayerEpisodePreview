@@ -571,7 +571,7 @@ function viewShowEventHandler(): void {
             
             programDataStore.listView = effectiveListView(programDataStore.pluginSettings)
             const dialogContainer: DialogContainerTemplate = new DialogContainerTemplate(document.body, document.body.children.length - 1)
-            dialogContainer.render()
+            dialogContainer.render((content: HTMLElement, clicked?: Element) => listElementFactory.focusList(content, clicked))
 
             const contentDiv: HTMLElement = document.getElementById('popupContentContainer')
 

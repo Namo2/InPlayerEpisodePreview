@@ -36,6 +36,15 @@
 .previewPopupTitle {
     max-height: 4vh;
 }
+/* Sized and spaced like a .listItemIcon.actionsheetMenuItemIcon */
+.previewPopupTitleSwitchButton.paper-icon-button-light {
+    flex-shrink: 0;
+    margin: 0 1.22em 0 0.64em;
+    padding: 0;
+}
+.previewPopupTitleSwitchButton.paper-icon-button-light > .material-icons {
+    font-size: 143%;
+}
 .previewPopupTitle h1.actionSheetTitle {
     margin-left: 0 !important;
     flex: 1;
@@ -129,6 +138,11 @@
 .previewItemImageCard {
     max-width: 30%;
 }
+/* jellyfin-web 10.10 shows the overlay on hover only. Remote focus on the start button needs it too, like 10.11. */
+.previewItemImageCard:focus-within .previewCardOverlay,
+.previewCardOverlay:focus-within .previewStartButton {
+    opacity: 1;
+}
 .previewItemContentRow {
     align-items: flex-start;
 }
@@ -163,6 +177,12 @@
 }
 .previewItemReadMoreButton:hover {
     opacity: 1;
+}
+.layout-tv .previewItemReadMoreButton:focus {
+    opacity: 1;
+    outline: none;
+    border-radius: 0.2em;
+    background-color: var(--jf-palette-action-focus, rgba(255, 255, 255, 0.2));
 }
 .previewItemDetails {
     margin-left: 1em;

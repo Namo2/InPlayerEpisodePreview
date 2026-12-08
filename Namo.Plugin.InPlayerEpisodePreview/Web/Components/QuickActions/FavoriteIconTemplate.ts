@@ -1,5 +1,6 @@
 import {BaseTemplate} from "../BaseTemplate"
 import {PreviewItem} from "../../Models/PreviewData/PreviewItem"
+import {showFocusClass} from "../../Services/JellyfinWeb"
 
 export class FavoriteIconTemplate extends BaseTemplate {
     constructor(container: HTMLElement, positionAfterIndex: number, private item: PreviewItem, entryKey: string) {
@@ -15,7 +16,7 @@ export class FavoriteIconTemplate extends BaseTemplate {
             <button id="${this.getElementId()}"
                     is="emby-ratingbutton"
                     type="button"
-                    class="itemAction paper-icon-button-light emby-button previewFavoriteButton${isFavorite ? ' ratingbutton-withrating' : ''}"
+                    class="itemAction paper-icon-button-light emby-button${showFocusClass()} previewFavoriteButton${isFavorite ? ' ratingbutton-withrating' : ''}"
                     data-action="none"
                     data-id="${this.item?.Id ?? ''}"
                     data-serverid="${this.item?.ServerId ?? ''}"

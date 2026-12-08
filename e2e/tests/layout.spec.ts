@@ -33,7 +33,6 @@ test('Minimal: only the clicked entry is open, title above the image', async ({ 
 })
 
 test('Minimal: the favorite button keeps a closed entry closed', { tag: minimalView }, async ({ page, jf }) => {
-    test.fail(true, 'Comes with PR #101 (gamepad and TV navigation)')
     const other = await jf.itemId(flatShowEpisode(2, 3))
     const favorite = `/UserFavoriteItems/${other}?userId=${jf.provision.userId}`
     await jf.api('DELETE', favorite)

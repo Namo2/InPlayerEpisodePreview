@@ -121,7 +121,7 @@ export class ListElementTemplate extends BaseTemplate {
 
         // language=HTML
         const titleRow: string = `
-            <div class="previewItemContainer flex">
+            <div class="previewItemContainer flex${useSideBySideLayout ? '' : ' focuscontainer-x'}">
                 <button class="listItem previewItemTitle${indexNumber ? '' : ' previewItemTitle-noIndex'}" type="button">
                     ${indexNumber}
                     <div class="listItemBody actionsheetListItemBody">
@@ -142,11 +142,11 @@ export class ListElementTemplate extends BaseTemplate {
                         <div class="cardPadder cardPadder-overflowBackdrop lazy-hidden-children">
                             <span class="cardImageIcon material-icons tv" aria-hidden="true"/>
                         </div>
-                        <button id="previewItemImageCard-${this.key}"
-                                class="cardImageContainer cardContent itemAction lazy blurhashed lazy-image-fadein-fast previewItemImage ${this.programDataStore.pluginSettings.BlurThumbnail && shouldBlur ? 'blur' : ''}"
-                                data-action="link"
-                                style="${imageUrl ? `background-image: url('${imageUrl}')` : ''}">
-                        </button>
+                        <div id="previewItemImageCard-${this.key}"
+                             class="cardImageContainer cardContent itemAction lazy blurhashed lazy-image-fadein-fast previewItemImage ${this.programDataStore.pluginSettings.BlurThumbnail && shouldBlur ? 'blur' : ''}"
+                             data-action="link"
+                             style="${imageUrl ? `background-image: url('${imageUrl}')` : ''}">
+                        </div>
                         ${this.programDataStore.pluginSettings.ShowWatchProgress && this.item.UserData.PlayedPercentage ?
                             `<div class="innerCardFooter fullInnerCardFooter innerCardFooterClear itemProgressBar">
                                 <div class="itemProgressBarForeground"
@@ -205,7 +205,7 @@ export class ListElementTemplate extends BaseTemplate {
                  is="emby-button"
                  data-id="${this.item.Id}">
                 ${useSideBySideLayout ? '' : titleRow}
-                <div class="previewListItemContent hide">
+                <div class="previewListItemContent focuscontainer-x hide">
                     ${contentRow}
                 </div>
             </div>
@@ -221,6 +221,9 @@ export class ListElementTemplate extends BaseTemplate {
             e.stopPropagation()
             togglePlayedStateLocally(this.programDataStore, this.item.Id)
         })
+
+        renderedElement.querySelector('.previewFavoriteButton')
+            ?.addEventListener('click', (e: MouseEvent) => e.stopPropagation())
 
         renderedElement.querySelector('.previewItemDescription')
             ?.addEventListener('click', (e: MouseEvent) => e.stopPropagation())

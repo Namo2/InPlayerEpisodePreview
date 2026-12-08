@@ -13,6 +13,7 @@ import {activateSpinner, spinnerHtml} from "./Components/Spinner";
 import {updateWatchedCountDom} from "./Services/DataFetcher";
 import {Logger} from "./Services/Logger";
 import {showsAllEntriesOpen} from "./Models/ListView";
+import {isTvLayout} from "./Services/JellyfinWeb";
 
 // Backend sends items in display order, for seasons too: specials sit within them, so IndexNumber can't sort.
 // These types have no episode numbers of their own. They show the list position.
@@ -246,6 +247,7 @@ export class ListElementFactory {
 
         const totalLoaded = initialOffset + firstPage.items.length
         this.attachScrollPagination(parentDiv, groupId, loadPage, viewToken, totalLoaded, firstPage.totalRecordCount, initialOffset)
+        this.focusList(parentDiv)
     }
 
     private async fetchGroupWatchedCount(groupId: string): Promise<{ playedItemCount: number, totalItemCount: number, playedRuntimeTicks: number, totalRuntimeTicks: number }> {
@@ -284,49 +286,74 @@ export class ListElementFactory {
         // Invalidates any item load still in progresss
         this.programDataStore.beginNewView()
 
+        const showActiveGroup = (): Promise<void> => this.showGroupItems(this.programDataStore.activeGroup, parentDiv, titleContainer, loadItems)
         for (let i: number = 0; i < groups.length; i++) {
             const group = new GroupListElementTemplate(parentDiv, i, groups[i], groups[i].indexNumber === currentGroupIndex, this.programDataStore.pluginSettings.ShowWatchedCount, this.programDataStore.pluginSettings.WatchCountDisplayMode)
-            group.render(async (e: MouseEvent): Promise<void> => {
-                e.stopPropagation()
-
-                this.programDataStore.activeGroupId = groups[i].groupId
-                titleContainer.setText(groups[i].groupName)
-                if (this.programDataStore.pluginSettings.ShowWatchedCount) {
-                    const group = this.programDataStore.groups.find(g => g.groupId === groups[i].groupId) ?? groups[i]
-                    titleContainer.setWatchedCount(group)
-                    const holdsPlayingItem = group.items.some(item => item.Id === this.programDataStore.activeMediaSourceId)
-                    if (group.playedItemCount === UNKNOWN_WATCHED_COUNT || !holdsPlayingItem) {
-                        this.refreshGroupWatchedCount(group)
-                            .then(updated => updateWatchedCountDom(this.programDataStore, updated))
-                            .catch((ex: unknown) => this.logger.error(`Couldn't load watched count for group ${group.groupId}`, ex))
-                    }
-                }
-                titleContainer.setVisible(true)
-
-                parentDiv.innerHTML = ''
-                const viewToken = this.programDataStore.beginNewView()
-
-                const cached = !this.programDataStore.isGroupsCacheExpired
-                    ? this.programDataStore.groups.find(g => g.groupId === groups[i].groupId)
-                    : undefined
-                const initialPage: GroupItemsResult | undefined = cached?.loadedStartIndex !== undefined
-                    ? { items: [...cached.items], totalRecordCount: cached.loadedTotalRecordCount ?? cached.items.length }
-                    : undefined
-                const initialOffset = cached?.loadedStartIndex ?? 0
-
-                try {
-                    await this.createLazyItemList(parentDiv, groups[i].groupId, (startIndex) => loadItems(groups[i].groupId, startIndex), viewToken, initialPage, initialOffset)
-                    if (!this.isViewGone(parentDiv, viewToken)) this.scrollToSelectedItem(parentDiv)
-                } catch (ex: unknown) {
-                    this.logger.error(`Couldn't load items for group ${groups[i].groupId}`, ex)
-                }
-            })
+            group.render(
+                async (e: MouseEvent): Promise<void> => {
+                    e.stopPropagation()
+                    await this.showGroupItems(groups[i], parentDiv, titleContainer, loadItems)
+                },
+                showActiveGroup)
 
             if (this.programDataStore.pluginSettings.ShowWatchedCount && groups[i].playedItemCount === UNKNOWN_WATCHED_COUNT) {
                 this.ensureGroupWatchedCount(groups[i])
                     .then(updated => updateWatchedCountDom(this.programDataStore, updated))
                     .catch((ex: unknown) => this.logger.error(`Couldn't load watched count for group ${groups[i].groupId}`, ex))
             }
+        }
+
+        this.focusList(parentDiv)
+    }
+
+    public focusList(list: HTMLElement, clicked?: Element): void {
+        // The settings preview renders with this code too. Focus there would leave the settings form.
+        if (!isTvLayout() || !list.closest('#previewPopup')) return
+
+        const row = clicked
+            ? clicked.closest('.previewListItem')
+            : document.getElementById(`group-${this.programDataStore.activeGroupId}`)
+                ?? list.querySelector('.selectedListItem')?.parentElement
+                ?? list.querySelector('.previewListItem')
+        row?.querySelector<HTMLElement>('.previewItemTitle')?.focus({ preventScroll: true })
+    }
+
+    private async showGroupItems(
+        group: Group,
+        parentDiv: HTMLElement,
+        titleContainer: PopupTitleTemplate,
+        loadItems: (groupId: string, startIndex: number) => Promise<GroupItemsResult>
+    ): Promise<void> {
+        this.programDataStore.activeGroupId = group.groupId
+        titleContainer.setText(group.groupName)
+        if (this.programDataStore.pluginSettings.ShowWatchedCount) {
+            const storedGroup = this.programDataStore.groups.find(g => g.groupId === group.groupId) ?? group
+            titleContainer.setWatchedCount(storedGroup)
+            const holdsPlayingItem = storedGroup.items.some(item => item.Id === this.programDataStore.activeMediaSourceId)
+            if (storedGroup.playedItemCount === UNKNOWN_WATCHED_COUNT || !holdsPlayingItem) {
+                this.refreshGroupWatchedCount(storedGroup)
+                    .then(updated => updateWatchedCountDom(this.programDataStore, updated))
+                    .catch((ex: unknown) => this.logger.error(`Couldn't load watched count for group ${group.groupId}`, ex))
+            }
+        }
+        titleContainer.setVisible(true)
+
+        parentDiv.innerHTML = ''
+        const viewToken = this.programDataStore.beginNewView()
+
+        const cached = !this.programDataStore.isGroupsCacheExpired
+            ? this.programDataStore.groups.find(g => g.groupId === group.groupId)
+            : undefined
+        const initialPage: GroupItemsResult | undefined = cached?.loadedStartIndex !== undefined
+            ? { items: [...cached.items], totalRecordCount: cached.loadedTotalRecordCount ?? cached.items.length }
+            : undefined
+        const initialOffset = cached?.loadedStartIndex ?? 0
+
+        try {
+            await this.createLazyItemList(parentDiv, group.groupId, (startIndex) => loadItems(group.groupId, startIndex), viewToken, initialPage, initialOffset)
+            if (!this.isViewGone(parentDiv, viewToken)) this.scrollToSelectedItem(parentDiv)
+        } catch (ex: unknown) {
+            this.logger.error(`Couldn't load items for group ${group.groupId}`, ex)
         }
     }
 }

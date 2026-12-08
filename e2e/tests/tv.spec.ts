@@ -1,7 +1,7 @@
 import { type Locator, type Page } from '@playwright/test'
 import { type Jellyfin } from '../lib/jellyfin'
 import { flatShowEpisode, testShowEpisode, versionMovie } from '../lib/media'
-import { entryTitle, groupEntries, listEntries, ListView, openPreviewWithRemote, osdBottom, playButton, popupTitle } from '../lib/player'
+import { entryTitle, groupEntries, listEntries, ListView, openPreviewWithRemote, osdBottom, playButton, popupTitle, showOsd } from '../lib/player'
 import { expect, minimalView, test, tvLayout } from '../lib/test'
 
 // jellyfin-web's TV layout, driven by keyboard like a remote: arrow keys move the focus, Enter clicks, Escape is back.
@@ -66,6 +66,21 @@ test('Enter on the OSD button opens the popup, the playing entry gets the focus'
     const playing = await playAndOpen(page, jf)
 
     await expect(entryTitle(page, playing)).toBeFocused()
+})
+
+// jellyfin-web makes its OSD icons bigger in the TV layout, more so on a TV
+test('the OSD button is as big as the OSD buttons next to it', tv, async ({ page, jf }) => {
+    await page.goto('/web/')
+    await jf.play(page, await jf.itemId(flatShowEpisode(2, 2)))
+    await showOsd(page)
+    const size = async (button: Locator): Promise<number[]> => {
+        const box = (await button.boundingBox())!
+        return [Math.round(box.width), Math.round(box.height)]
+    }
+    const osd = page.locator('[data-type="video-osd"]:not(.hide)')
+    await expect(osd.locator('#popupPreviewButton')).toBeVisible()
+
+    expect(await size(osd.locator('#popupPreviewButton'))).toEqual(await size(osd.locator('.btnUserRating')))
 })
 
 test('Escape closes the popup, the player stays, the OSD button gets the focus back', tv, async ({ page, jf }) => {
